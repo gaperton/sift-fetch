@@ -1,0 +1,36 @@
+[project]
+name = "sift-fetch"
+version = "0.1.0"
+description = "Fetch web pages and extract their main content as Markdown for LLMs: plain HTTP first, headless Chromium when needed, htmlsift + Pulpie extraction. Open WebUI-compatible loader API."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "playwright>=1.65",
+    "httpx>=0.28",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "lxml>=5",
+    "html-to-markdown>=3.22",
+    "pypdf>=5",
+    "htmlsift>=0.3.1",
+]
+
+[project.optional-dependencies]
+# htmlsift base model on the GPU (otherwise the int8 ONNX "mini" model runs on the CPU), plus the
+# Pulpie fallback for pages where htmlsift finds no main content (Pulpie weights: CC BY-NC 4.0)
+gpu = ["torch>=2.4", "transformers>=5", "pulpie>=0.0.2"]
+
+[project.scripts]
+sift-fetch = "sift_fetch.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sift_fetch"]
+
+[tool.uv]
+# pulpie 0.0.2 pins transformers<5 (htmlsift base needs 5.x; sift_fetch.models restores the one RoPE
+# function Pulpie's model code needs, output unchanged) and uses selectolax's Modest backend, removed in 1.0.
+override-dependencies = ["transformers>=5", "selectolax>=0.4,<1"]

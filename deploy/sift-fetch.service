@@ -1,0 +1,31 @@
+# systemd user unit. Install:
+#   cp deploy/sift-fetch.service ~/.config/systemd/user/ && systemctl --user daemon-reload
+#   systemctl --user enable --now sift-fetch     # + `loginctl enable-linger $USER` to run without a login
+# Logs: journalctl --user -u sift-fetch -f
+[Unit]
+Description=sift-fetch (web pages -> main content Markdown; Open WebUI loader API)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/ai/sift-fetch
+ExecStart=%h/ai/sift-fetch/.venv/bin/sift-fetch
+# 0.0.0.0: reachable from other machines (Open WebUI); 127.0.0.1 for local use only
+Environment=HOST=0.0.0.0
+Environment=PORT=11237
+# Models are in the Hugging Face cache after the first run; no Hub calls at startup
+Environment=HF_HUB_OFFLINE=1
+# Environment=API_KEY=...          # require "Authorization: Bearer ..." on requests
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillMode=control-group
+NoNewPrivileges=yes
+# Torch + both models ~2 GB, Chromium ~0.4 GB idle plus ~0.2 GB per page in flight
+MemoryMax=6G
+# Chromium is thread-hungry; low limits crash its renderers
+TasksMax=4096
+
+[Install]
+WantedBy=default.target
