@@ -39,12 +39,15 @@ DOMAIN_MEMORY_FILE = os.environ.get("DOMAIN_MEMORY_FILE", os.path.join(_state_di
 DOMAIN_TTL = float(os.environ.get("DOMAIN_TTL", "3"))           # days an observation stays valid
 # htmlsift model: base (torch, GPU if available) | mini (int8 ONNX on CPU) | auto (base when torch is installed)
 HTMLSIFT_MODE = os.environ.get("HTMLSIFT_MODE", "auto").lower()
-HTMLSIFT_DEVICE = os.environ.get("HTMLSIFT_DEVICE") or None     # base only: cuda | cpu (default: auto)
+HTMLSIFT_DEVICE = os.environ.get("HTMLSIFT_DEVICE") or None     # base only: cuda | mps | cpu (default: auto)
 # Second model when htmlsift finds no main content (front pages, listings): "pulpie" (needs the
 # pulpie package and torch) | "" (none: serve the page's visible text)
 FALLBACK = os.environ.get("FALLBACK", "pulpie").lower()
 PULPIE_MODEL = os.environ.get("PULPIE_MODEL", "orange-small")
-PULPIE_DEVICE = os.environ.get("PULPIE_DEVICE") or None         # cuda | cpu (default: auto)
+PULPIE_DEVICE = os.environ.get("PULPIE_DEVICE") or None         # cuda | mps | cpu (default: auto)
+# Apple GPU (mps) only: run Pulpie in fp16 (~2.7x faster than fp32; tested on 17 pages: 15 identical,
+# 2 with one block of ~500-800 labeled differently). SDPA attention is used on mps either way.
+PULPIE_MPS_FP16 = env_bool("PULPIE_MPS_FP16", True)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("sift-fetch")

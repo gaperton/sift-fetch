@@ -40,7 +40,16 @@ function Pulpie's model code needs. Output is identical to transformers 4.
 
 **Licenses**: htmlsift code and weights are Apache-2.0. Pulpie's code is Apache-2.0, but the
 `pulpie-orange-small` weights are **CC BY-NC 4.0** (non-commercial). Set `FALLBACK=` (empty) or
-install without the `gpu` extra to leave Pulpie out.
+install without the `gpu` extra to leave Pulpie out, or use `PULPIE_MODEL=orange-base` (Apache-2.0,
+3x the parameters, same benchmark score).
+
+### macOS (Apple silicon)
+
+The same install works; `--with-deps` is Linux-only and can be dropped. With the `gpu` extra both
+models run on the Apple GPU (MPS), picked automatically. Pulpie runs there with SDPA attention in
+fp16 (`PULPIE_MPS_FP16=false` for fp32). Measured on an M5 Max: htmlsift base 0.03–1.2 s per page,
+Pulpie 0.4–1.7 s per front page. Do not run htmlsift base on the Mac's CPU (`HTMLSIFT_DEVICE=cpu`):
+it takes minutes per page. For systemd, use a launchd agent instead.
 
 ### Reusing an existing torch install
 
