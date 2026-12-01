@@ -80,7 +80,7 @@ pages and listings reach this model; articles, docs and posts are handled by htm
 Pulpie by [Feyn](https://huggingface.co/feyninc): [code](https://pypi.org/project/pulpie/)
 (Apache-2.0), [orange-small](https://huggingface.co/feyninc/pulpie-orange-small) (CC BY-NC 4.0),
 [orange-base](https://huggingface.co/feyninc/pulpie-orange-base) (Apache-2.0).
-[htmlsift](https://pypi.org/project/htmlsift/): code and weights Apache-2.0.
+[htmlsift](https://pypi.org/project/htmlsift/): code and weights Apache-2.0. sift-fetch itself: [MIT](LICENSE).
 
 ## Standalone service
 

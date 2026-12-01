@@ -3,6 +3,8 @@ name = "sift-fetch"
 version = "0.2.0"
 description = "Fetch web pages and extract their main content as Markdown for LLMs: plain HTTP first, headless Chromium when needed, htmlsift + Pulpie extraction. Open WebUI-compatible loader API."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 # Upper bounds on everything (Hermes plugin catalog policy). htmlsift and pulpie are bounded to the
 # release line whose internals sift_fetch.models relies on.
