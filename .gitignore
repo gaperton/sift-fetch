@@ -2,3 +2,7 @@
 __pycache__/
 *.pyc
 .env
+
+# Regression datasets downloaded by bench/data/fetch.py (Hugging Face, pinned commits)
+bench/data/wcxb/
+bench/data/wmb/
