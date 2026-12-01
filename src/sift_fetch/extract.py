@@ -175,6 +175,102 @@ def unwrap_layout_tables(doc):
             t.attrib.pop(attr, None)
 
 
+def split_at_nested_tables(t):
+    """Markdown has no nested tables, and html-to-markdown renders a table holding one as a bullet
+    list (Wikipedia: a route map inside an infobox row). Cut the outer table at each row that holds a
+    table: rows before -> a table, that row's cells -> blocks (the inner table among them), rows after
+    -> a table."""
+    rows = _rows(t)
+    if not any(r.xpath(".//table") for r in rows):
+        return
+    out = lxml.html.Element("div")
+    for cap in t.xpath("./caption"):
+        cap.tag = "p"
+        out.append(cap)
+    run = []
+
+    def flush():
+        if run:
+            part = lxml.html.Element("table", {k: v for k, v in t.attrib.items()})
+            body = lxml.etree.SubElement(part, "tbody")
+            body.extend(run)
+            out.append(part)
+            run.clear()
+
+    for r in rows:
+        if not r.xpath(".//table"):
+            run.append(r)
+            continue
+        flush()
+        for cell in (c for c in r if c.tag in ("td", "th")):
+            block = lxml.etree.SubElement(out, "div")
+            block.text = cell.text
+            block.extend(list(cell))
+    flush()
+    out.tail = t.tail
+    t.getparent().replace(t, out)
+
+
+MAX_SPAN = 50  # rowspan/colspan beyond this are malformed markup, not layout
+
+
+def _span(cell, attr):
+    try:
+        return max(1, min(MAX_SPAN, int((cell.get(attr) or "1").strip())))
+    except ValueError:
+        return 1
+
+
+def flatten_data_table(t):
+    """Make a data table a plain rectangular grid before conversion: rowspan/colspan become empty
+    cells, and the presentational border/cellpadding/cellspacing go. html-to-markdown renders a
+    border="0" table with merged cells as a bullet list (one item per row, the columns lost: Word and
+    CMS tables, which almost always carry border="0"), and with rowspan it drops the last cell of
+    each spanned row. Empty cells instead of repeating the merged value: a reader sees the value once,
+    as in the page."""
+    for attr in ("border", "cellpadding", "cellspacing"):
+        t.attrib.pop(attr, None)
+    pending = {}  # column -> how many more rows a rowspan from above still covers
+    for tr in _rows(t):
+        cells = [c for c in tr if c.tag in ("td", "th")]
+        grid, col = [], 0
+        for cell in cells:
+            while pending.get(col):  # column taken by a rowspan from above
+                pending[col] -= 1
+                grid.append(None)
+                col += 1
+            rs, cs = _span(cell, "rowspan"), _span(cell, "colspan")
+            grid += [cell] + [None] * (cs - 1)
+            if rs > 1:
+                pending.update({col + k: rs - 1 for k in range(cs)})
+            col += cs
+        last = max((c for c, n in pending.items() if n), default=-1)
+        while col <= last:  # rowspans from above to the right of this row's cells
+            if pending.get(col):
+                pending[col] -= 1
+            grid.append(None)
+            col += 1
+        if all(g is not None for g in grid) and not any(c.get("rowspan") or c.get("colspan") for c in cells):
+            continue
+        for cell in cells:
+            cell.attrib.pop("rowspan", None)
+            cell.attrib.pop("colspan", None)
+            tr.remove(cell)
+        tr.extend(g if g is not None else lxml.html.Element("td") for g in grid)
+    # short rows padded to the widest one: the converter lists a table with ragged rows too
+    widths = [(tr, sum(1 for c in tr if c.tag in ("td", "th"))) for tr in _rows(t)]
+    width = max((n for _, n in widths), default=0)
+    for tr, n in widths:
+        tr.extend(lxml.html.Element("td") for _ in range(width - n))
+    # html-to-markdown also lists header-less tables it takes for navigation (many links: metadata
+    # tables) or layout (border="0" with merged cells); a <th> row turns those heuristics off. The
+    # Markdown is the same: GFM makes the first row the header anyway.
+    if widths and not any(c.tag == "th" for tr, _ in widths for c in tr):
+        for c in widths[0][0]:
+            if c.tag == "td":
+                c.tag = "th"
+
+
 def tidy_main_html(html, base):
     """Fix up the model's main-content HTML before Markdown conversion:
     - forms: unwrapped (the converter would drop their whole content), controls removed;
@@ -189,6 +285,10 @@ def tidy_main_html(html, base):
         doc = lxml.html.fromstring(html)
     except (ValueError, lxml.etree.ParserError):
         return html
+    if doc.tag == "table":  # a lone table parses as the root; the table steps below need a parent
+        wrapper = lxml.html.Element("div")
+        wrapper.append(doc)
+        doc = wrapper
     # html-to-markdown drops everything inside <form> (ASP.NET pages wrap the whole page in one),
     # so unwrap forms and remove the controls themselves.
     for el in list(doc.iter("select", "option", "input", "button", "textarea")):
@@ -197,6 +297,11 @@ def tidy_main_html(html, base):
         form.drop_tag()
     drop_tocs(doc, base)
     unwrap_layout_tables(doc)
+    for t in list(doc.iter("table")):  # what unwrap left are data tables; outer ones first
+        if t.getparent() is not None:
+            split_at_nested_tables(t)
+    for t in doc.iter("table"):
+        flatten_data_table(t)
     for el in doc.xpath("//video[@src]|//audio[@src]|//source[@src]|//iframe[@src]|//embed[@src]"):
         el.set("src", urljoin(base, re.sub(r"[\t\n\r]", "", el.get("src")).strip()))  # the converter renders these as links
     for pre in doc.iter("pre"):
@@ -243,9 +348,24 @@ def tidy_main_html(html, base):
     return lxml.html.tostring(doc, encoding="unicode")
 
 
+_TABLE_SEP = re.compile(r"^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$")
+
+
+def separate_tables(lines):
+    """A blank line between two tables the converter emitted back to back (a table taken out of a cell
+    next to the rest of its outer table, inside a list item): GFM would read them as one table."""
+    out = []
+    for i, ln in enumerate(lines):
+        if (out and out[-1].lstrip().startswith("|") and ln.lstrip().startswith("|")
+                and i + 1 < len(lines) and _TABLE_SEP.match(lines[i + 1])):
+            out.append("")
+        out.append(ln)
+    return out
+
+
 def html_to_md(html, base):
     md = html_to_markdown.convert(tidy_main_html(html, base), H2M_OPTIONS).content
-    md = "\n".join(ln.rstrip() for ln in md.splitlines())
+    md = "\n".join(separate_tables([ln.rstrip() for ln in md.splitlines()]))
     return re.sub(r"\n{3,}", "\n\n", md).strip()
 
 
