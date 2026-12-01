@@ -211,6 +211,128 @@ def split_at_nested_tables(t):
     t.getparent().replace(t, out)
 
 
+HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
+LINK_BLOCKS = {"div", "p", "section", "article", "header", "footer", "ul", "ol", "li", "figure",
+               "figcaption", "blockquote", "dl", "dt", "dd", *HEADINGS}
+TITLE_CLASS = re.compile(r"headline|title|heading", re.I)
+
+
+def split_block_links(doc):
+    """A link around a whole teaser card (headline and description blocks: CNN, BBC front pages)
+    renders as one Markdown link with the blocks run together ("[Headline Description](url)"). Put
+    the link on the headline (a heading, else a block whose class says headline/title, else the
+    first) and keep the other blocks as plain text after it."""
+    for a in list(doc.iter("a")):
+        if not (a.get("href") or "").strip():
+            continue
+        leaves = [el for el in a.iter(*LINK_BLOCKS) if (el.text_content() or "").strip()
+                  and not any((d.text_content() or "").strip() for d in el.iterdescendants(*LINK_BLOCKS))]
+        if len(leaves) < 2:
+            continue
+        title = (next((el for el in leaves if el.tag in HEADINGS), None)
+                 or next((el for el in leaves if TITLE_CLASS.search(el.get("class") or "")), None)
+                 or leaves[0])
+        link = lxml.html.Element("a", href=a.get("href"))
+        link.text, title.text = title.text, None
+        link.extend(list(title))
+        title.append(link)
+        a.tag = "div"
+        for attr in list(a.attrib):
+            del a.attrib[attr]
+
+
+def _heading_key(text):
+    return re.sub(r"\W+", "", (text or "").lower())[:300]
+
+
+CARD_MAX_LINKS = 12  # a teaser card has a few (headline, related stories, comments)
+
+
+def _same_text(a, b):
+    """The same headline, one with a kicker ("Exclusive", "The Saturday read") the other lacks; not a
+    short label inside a long one (a tag "Hot Cross Buns" in a post title about them)."""
+    short, long_ = sorted((a, b), key=len)
+    return len(short) >= 10 and short in long_ and len(short) >= 0.6 * len(long_)
+
+
+def _card_link(h):
+    """(href, link labels) of the card a heading sits in. Going up from the heading (at most 6
+    levels), the first ancestor with a link labelled with the heading's text (aria-label or link
+    text; a kicker may be added or missing): the card's own link, as the Guardian's empty overlay
+    <a aria-label="headline">. Links labelled otherwise do not count (a featured card's related
+    stories, "12 comments"), nor unlabelled ones: those are share buttons, logos and avatars as
+    often as card overlays. Not title= either: Wikipedia's "Edit section: <heading>" links carry
+    the heading there. None when no level has one, or the fitting links disagree."""
+    key = _heading_key(h.text_content())
+    anc = h
+    for _ in range(6):
+        anc = anc.getparent()
+        if anc is None:
+            return None
+        anchors = list(anc.iter("a"))
+        if len(anchors) > CARD_MAX_LINKS:
+            return None  # a section or the page, not a card: its links are in-text ones
+        fit = {}
+        for a in anchors:
+            href = (a.get("href") or "").strip()
+            if (not href or href.startswith(("#", "javascript:")) or re.search(r'[\\"\s]', href)
+                    or "action=edit" in href):
+                continue  # in-page, script, junk (JSON-escaped) or edit targets
+            label = _heading_key(a.get("aria-label") or a.text_content())
+            if _same_text(label, key):
+                fit.setdefault(href.split("#")[0], []).append(a.get("aria-label") or "")
+        if len(fit) == 1:
+            href, labels = fit.popitem()
+            return href, labels
+        if len(fit) > 1:
+            return None
+    return None
+
+
+def restore_card_links(selected, page):
+    """Teaser headlines the model kept without their link: a card whose link is an empty <a> laid
+    over it (Guardian & co.: <a href aria-label="headline"></a> next to the <h3>) holds no text, so
+    the model drops it and the front page comes out as headlines without URLs. Find each such heading
+    in the page by its text (or the overlay link's label) and link it again."""
+    try:
+        sel = lxml.html.fromstring(selected)
+    except (ValueError, lxml.etree.ParserError):
+        return selected
+    bare = [h for h in sel.iter(*HEADINGS) if not h.xpath(".//a[@href]|ancestor::a[@href]")]
+    if not bare:
+        return selected
+    try:
+        doc = lxml.html.fromstring(page)
+    except (ValueError, lxml.etree.ParserError):
+        return selected
+    found = {}
+    for h in doc.iter(*HEADINGS):
+        if h.xpath(".//a[@href]|ancestor::a[@href]"):
+            continue
+        card = _card_link(h)
+        if card is None:
+            continue
+        for key in (_heading_key(h.text_content()), *map(_heading_key, card[1])):
+            if key:
+                found.setdefault(key, card[0])
+    changed = False
+    for h in bare:
+        key = _heading_key(h.text_content())
+        href = found.get(key)
+        if href is None and len(key) >= 20:
+            # the model kept the headline without its kicker ("Exclusive", a section name) or the
+            # other way round: one text ends with the other, and only one card matches
+            hits = {v for k, v in found.items() if len(k) >= 20 and (k.endswith(key) or key.endswith(k))}
+            href = hits.pop() if len(hits) == 1 else None
+        if href:
+            link = lxml.html.Element("a", href=href)
+            link.text, h.text = h.text, None
+            link.extend(list(h))
+            h.append(link)
+            changed = True
+    return lxml.html.tostring(sel, encoding="unicode") if changed else selected
+
+
 MAX_SPAN = 50  # rowspan/colspan beyond this are malformed markup, not layout
 
 
@@ -302,6 +424,7 @@ def tidy_main_html(html, base):
             split_at_nested_tables(t)
     for t in doc.iter("table"):
         flatten_data_table(t)
+    split_block_links(doc)
     for el in doc.xpath("//video[@src]|//audio[@src]|//source[@src]|//iframe[@src]|//embed[@src]"):
         el.set("src", urljoin(base, re.sub(r"[\t\n\r]", "", el.get("src")).strip()))  # the converter renders these as links
     for pre in doc.iter("pre"):
@@ -397,7 +520,7 @@ def run_model(model, html, url):
     except Exception as e:  # tokenizer/model failure on a weird page
         log.warning("%s failed on %s: %r", type(model).__name__, url, e)
         return None, None
-    md = html_to_md(res["html"], page_base(html, url)) if res["html"].strip() else ""
+    md = html_to_md(restore_card_links(res["html"], html), page_base(html, url)) if res["html"].strip() else ""
     return md, res
 
 
