@@ -1,0 +1,32 @@
+manifest_version: 2
+api_version: 1
+name: sift-fetch
+version: 0.2.0
+description: "Main-content extraction for web_extract: plain HTTP first, headless Chromium when a page needs it, model-based extraction (htmlsift, Pulpie) to clean Markdown. Runs locally on its own server process, which the plugin installs and starts itself; GPU (NVIDIA or Apple silicon) when present. Extract-only: pair it with any search backend."
+author: gaperton
+homepage: https://github.com/gaperton/sift-fetch
+tags: [web, extract, markdown, local, gpu]
+kind: backend
+requires_hermes: ">=0.23.5"
+# The server runs in its own Python environment (pm.ensure_project_environment over this
+# repository's pyproject.toml + uv.lock), never in Hermes's.
+python_runtime: external
+provides_web_providers:
+  - sift-fetch
+config_schema:
+  front_page_model:
+    type: str
+    default: orange-small
+    description: "Model for pages without a single main article (news front pages, listings): orange-small (fast; weights CC BY-NC 4.0, non-commercial use only), orange-base (Apache-2.0, ~3x slower), or off (the page's visible text instead). GPU machines only."
+  accelerator:
+    type: str
+    default: auto
+    description: "auto (GPU when an NVIDIA GPU or Apple silicon is present), gpu, or cpu (small install, no torch: htmlsift mini only)."
+  idle_minutes:
+    type: int
+    default: 30
+    description: "Stop the server after this many minutes without requests; it starts again on the next web_extract (models load in ~20 s)."
+  service_url:
+    type: str
+    default: ""
+    description: "Use an existing sift-fetch server at this URL instead of the managed one (its API key, if any, from SIFT_FETCH_API_KEY)."

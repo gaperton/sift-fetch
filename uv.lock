@@ -1,11 +1,11 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 
 [manifest]
 overrides = [
     { name = "selectolax", specifier = ">=0.4,<1" },
-    { name = "transformers", specifier = ">=5" },
+    { name = "transformers", specifier = ">=5,<6" },
 ]
 
 [[package]]
@@ -1468,7 +1468,7 @@ wheels = [
 
 [[package]]
 name = "sift-fetch"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
@@ -1490,17 +1490,17 @@ gpu = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", specifier = ">=0.115" },
-    { name = "html-to-markdown", specifier = ">=3.22" },
-    { name = "htmlsift", specifier = ">=0.3.1" },
-    { name = "httpx", specifier = ">=0.28" },
-    { name = "lxml", specifier = ">=5" },
-    { name = "playwright", specifier = ">=1.65" },
-    { name = "pulpie", marker = "extra == 'gpu'", specifier = ">=0.0.2" },
-    { name = "pypdf", specifier = ">=5" },
-    { name = "torch", marker = "extra == 'gpu'", specifier = ">=2.4" },
-    { name = "transformers", marker = "extra == 'gpu'", specifier = ">=5" },
-    { name = "uvicorn", specifier = ">=0.30" },
+    { name = "fastapi", specifier = ">=0.115,<0.170" },
+    { name = "html-to-markdown", specifier = ">=3.22,<4" },
+    { name = "htmlsift", specifier = ">=0.3.1,<0.4" },
+    { name = "httpx", specifier = ">=0.28,<0.31" },
+    { name = "lxml", specifier = ">=5,<7" },
+    { name = "playwright", specifier = ">=1.65,<2" },
+    { name = "pulpie", marker = "extra == 'gpu'", specifier = ">=0.0.2,<0.0.3" },
+    { name = "pypdf", specifier = ">=5,<8" },
+    { name = "torch", marker = "extra == 'gpu'", specifier = ">=2.4,<3" },
+    { name = "transformers", marker = "extra == 'gpu'", specifier = ">=5,<6" },
+    { name = "uvicorn", specifier = ">=0.30,<0.60" },
 ]
 provides-extras = ["gpu"]
 

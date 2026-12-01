@@ -1,24 +1,26 @@
 [project]
 name = "sift-fetch"
-version = "0.1.0"
+version = "0.2.0"
 description = "Fetch web pages and extract their main content as Markdown for LLMs: plain HTTP first, headless Chromium when needed, htmlsift + Pulpie extraction. Open WebUI-compatible loader API."
 readme = "README.md"
 requires-python = ">=3.12"
+# Upper bounds on everything (Hermes plugin catalog policy). htmlsift and pulpie are bounded to the
+# release line whose internals sift_fetch.models relies on.
 dependencies = [
-    "playwright>=1.65",
-    "httpx>=0.28",
-    "fastapi>=0.115",
-    "uvicorn>=0.30",
-    "lxml>=5",
-    "html-to-markdown>=3.22",
-    "pypdf>=5",
-    "htmlsift>=0.3.1",
+    "playwright>=1.65,<2",
+    "httpx>=0.28,<0.31",
+    "fastapi>=0.115,<0.170",
+    "uvicorn>=0.30,<0.60",
+    "lxml>=5,<7",
+    "html-to-markdown>=3.22,<4",
+    "pypdf>=5,<8",
+    "htmlsift>=0.3.1,<0.4",
 ]
 
 [project.optional-dependencies]
 # htmlsift base model on the GPU (otherwise the int8 ONNX "mini" model runs on the CPU), plus the
 # Pulpie fallback for pages where htmlsift finds no main content (Pulpie weights: CC BY-NC 4.0)
-gpu = ["torch>=2.4", "transformers>=5", "pulpie>=0.0.2"]
+gpu = ["torch>=2.4,<3", "transformers>=5,<6", "pulpie>=0.0.2,<0.0.3"]
 
 [project.scripts]
 sift-fetch = "sift_fetch.server:main"
@@ -33,4 +35,4 @@ packages = ["src/sift_fetch"]
 [tool.uv]
 # pulpie 0.0.2 pins transformers<5 (htmlsift base needs 5.x; sift_fetch.models restores the one RoPE
 # function Pulpie's model code needs, output unchanged) and uses selectolax's Modest backend, removed in 1.0.
-override-dependencies = ["transformers>=5", "selectolax>=0.4,<1"]
+override-dependencies = ["transformers>=5,<6", "selectolax>=0.4,<1"]

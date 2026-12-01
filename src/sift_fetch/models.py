@@ -37,12 +37,21 @@ def _torch_device(requested):
     return "cpu"
 
 
-def _pulpie_mps_loader():
-    """Pulpie 0.0.2 loads its model with eager attention in fp32 on any device but CUDA. On an
-    Apple GPU, SDPA attention is ~2.4x faster with identical labels, and fp16 another ~2.7x
-    (a news front page: 7.4 s -> 1.2 s; on 2 of 17 pages tested one block flipped, PULPIE_MPS_FP16
-    turns it off). Swap in a loader that does that on mps; other devices keep Pulpie's own.
-    Mirrors pulpie.model_utils.load_model_and_tokenizer of pulpie 0.0.2."""
+# Pulpie runs model code from its Hugging Face repo (trust_remote_code), so each known model is pinned
+# to a reviewed commit: a later push to the repo cannot change what runs here. Other model ids load
+# unpinned (the operator's choice).
+PULPIE_REVISIONS = {
+    "feyninc/pulpie-orange-small": "15ead3350a66e9f15745b7e6619370e3437a5fb0",
+    "feyninc/pulpie-orange-base": "d8f4eaabc8647b96034b906ab3864572e1489c10",
+}
+
+
+def _pulpie_loader():
+    """Replace Pulpie's model loader (mirrors pulpie.model_utils.load_model_and_tokenizer of pulpie
+    0.0.2) to pin the revision and to pick a faster setup off CUDA: Pulpie uses eager attention in
+    fp32 on anything but CUDA. SDPA attention gives identical labels and is ~2.4x faster; on an
+    Apple GPU fp16 is another ~2.7x (a news front page: 7.4 s -> 1.2 s; on 2 of 17 pages tested one
+    block flipped, PULPIE_MPS_FP16=false turns it off). CUDA keeps Pulpie's own bf16 + SDPA."""
     import pulpie.extractor
     import torch
     from pulpie import model_utils
@@ -50,14 +59,19 @@ def _pulpie_mps_loader():
     from transformers import AutoModelForTokenClassification, AutoTokenizer
 
     def load(model_id, device):
-        if device.type != "mps":
-            return model_utils.load_model_and_tokenizer(model_id, device)
-        tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
+        revision = PULPIE_REVISIONS.get(model_id)
+        if device.type == "cuda":
+            dtype = torch.bfloat16
+        elif device.type == "mps" and PULPIE_MPS_FP16:
+            dtype = torch.float16
+        else:
+            dtype = torch.float32
+        tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision, trust_remote_code=True)
         if SEP_TOKEN not in tokenizer.get_vocab():
             tokenizer.add_special_tokens({"additional_special_tokens": [SEP_TOKEN]})
         model = AutoModelForTokenClassification.from_pretrained(
-            model_id, num_labels=2, trust_remote_code=True, attn_implementation="sdpa",
-            dtype=torch.float16 if PULPIE_MPS_FP16 else torch.float32).to(device).eval()
+            model_id, revision=revision, num_labels=2, trust_remote_code=True,
+            attn_implementation="sdpa", dtype=dtype).to(device).eval()
         if len(tokenizer) > model.config.vocab_size:
             model.resize_token_embeddings(len(tokenizer))
         model_utils.fix_rotary_embeddings(model, device)
@@ -137,13 +151,11 @@ class Pulpie:
         return FALLBACK == "pulpie" and _has("pulpie") and _has("torch")
 
     def load(self):
-        import torch
         _rope_default_shim()
         from pulpie import Extractor
         t = time.monotonic()
         device = _torch_device(PULPIE_DEVICE)
-        if torch.device(device).type == "mps":
-            _pulpie_mps_loader()
+        _pulpie_loader()
         self.ex = Extractor(model=PULPIE_MODEL, device=device)
         self.run("<html><body><p>warm-up</p></body></html>")
         log.info("pulpie %s on %s (%s) ready in %.1fs", PULPIE_MODEL, device,

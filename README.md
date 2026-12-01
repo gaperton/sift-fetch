@@ -1,9 +1,8 @@
 # sift-fetch
 
-Fetches web pages and returns their main content as clean Markdown, for LLMs. Ships as an HTTP
-service compatible with [Open WebUI](https://openwebui.com)'s external web loader, plus a
-[Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin that uses the same service for
-`web_extract`.
+Fetches web pages and returns their main content as clean Markdown, for LLMs. Ships as a
+[Hermes Agent](https://github.com/NousResearch/hermes-agent) plugin for `web_extract`, and as an
+HTTP service compatible with [Open WebUI](https://openwebui.com)'s external web loader.
 
 Per URL:
 
@@ -20,7 +19,72 @@ Per URL:
 
 No Docker, no queue, no database: one Python process.
 
-## Install
+## Hermes Agent plugin
+
+An extract-only web backend named `sift-fetch`; pair it with any search backend. macOS (Apple
+silicon) and Linux; Windows is not supported yet.
+
+```sh
+hermes plugins install gaperton/sift-fetch --enable
+hermes sift-fetch setup        # optional: download everything now instead of on first use
+```
+
+```yaml
+# ~/.hermes/config.yaml
+web:
+  search_backend: searxng      # any search backend
+  extract_backend: sift-fetch
+```
+
+### What it does on your machine
+
+- **A local server process.** Extraction runs in a separate sift-fetch process, not inside Hermes.
+  The plugin starts it on the first `web_extract`, bound to `127.0.0.1` with a random token. It is
+  shared by all Hermes processes of a profile and exits by itself after `idle_minutes` without
+  requests. `hermes sift-fetch status` shows it, `hermes sift-fetch stop` stops it.
+- **Downloads on first use** (or on `hermes sift-fetch setup`), all from the official sources:
+  - Python packages from PyPI, exactly as pinned in [`uv.lock`](uv.lock) with hashes, into a separate
+    environment that Hermes's package manager builds (`~/.hermes/environments/sift-fetch`). With a
+    GPU (NVIDIA, or Apple silicon) this includes torch: several GB on Linux with CUDA, less on macOS.
+  - Model weights from Hugging Face, at pinned revisions: htmlsift, and on GPU machines Pulpie
+    (`feyninc/pulpie-orange-small`, ~420 MB). They go to the standard Hugging Face cache
+    (`~/.cache/huggingface`). Pulpie's model code comes from its Hugging Face repo at the pinned
+    revision (`trust_remote_code`).
+  - Chromium from Playwright's download servers, into Playwright's standard cache.
+
+  Until setup finishes, `web_extract` fails fast and Hermes uses its fallback extractors. With
+  `security.allow_lazy_installs: false`, nothing downloads until you run `hermes sift-fetch setup`.
+- **Network**: the pages you extract, fetched directly from this machine (plain HTTP first, the
+  headless browser when a page needs it). Private and loopback addresses are refused. No telemetry.
+- **Files**: plugin state in `~/.hermes/plugin-data/sift-fetch/` (server state, logs, a per-host
+  memory of where the browser helps).
+
+### Settings
+
+`hermes plugins config sift-fetch` (or the Desktop Plugins tab):
+
+| Setting | Default | |
+|---|---|---|
+| `front_page_model` | `orange-small` | model for pages with no single main article (news front pages, listings): `orange-small`, `orange-base` or `off` |
+| `accelerator` | `auto` | `auto`, `gpu` or `cpu` (small install without torch: htmlsift mini only, no Pulpie) |
+| `idle_minutes` | `30` | stop the server after this long without requests |
+| `service_url` | empty | use an existing sift-fetch server instead (API key from `SIFT_FETCH_API_KEY`) |
+
+**`front_page_model` and licenses.** The default, `orange-small`, has weights under
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): **non-commercial use only**. If you
+use Hermes for work or in a product, set `front_page_model: orange-base` (Apache-2.0; same benchmark
+score, about 3x slower: 4–5 s per front page on an M5 Max against 1.2–1.5 s) or `off`. Only front
+pages and listings reach this model; articles, docs and posts are handled by htmlsift
+(Apache-2.0).
+
+Pulpie by [Feyn](https://huggingface.co/feyninc): [code](https://pypi.org/project/pulpie/)
+(Apache-2.0), [orange-small](https://huggingface.co/feyninc/pulpie-orange-small) (CC BY-NC 4.0),
+[orange-base](https://huggingface.co/feyninc/pulpie-orange-base) (Apache-2.0).
+[htmlsift](https://pypi.org/project/htmlsift/): code and weights Apache-2.0.
+
+## Standalone service
+
+### Install
 
 Requires Python ≥ 3.12 and [uv](https://docs.astral.sh/uv/).
 
@@ -70,7 +134,7 @@ echo /path/to/other/.venv/lib/python3.13/site-packages > .venv/lib/python3.13/si
 [`deploy/sift-fetch.service`](deploy/sift-fetch.service) is a user unit; installation steps are in
 the file.
 
-## API
+### API
 
 | Endpoint | |
 |---|---|
@@ -85,27 +149,9 @@ the file.
 **Open WebUI**: Admin Settings → Web Search → Loader → Web Loader Engine = `external`,
 URL = `http://<host>:11237/crawl`, API key = the service's `API_KEY` (or empty).
 
-## Hermes Agent plugin
+To use a standalone service from Hermes, set the plugin's `service_url` setting to it.
 
-[`hermes-plugin/sift-fetch/`](hermes-plugin/sift-fetch/) registers an extract-only web backend
-named `sift-fetch`. It needs only `httpx` (already in Hermes) and talks to the service over HTTP.
-
-```sh
-mkdir -p ~/.hermes/plugins/web && cp -r hermes-plugin/sift-fetch ~/.hermes/plugins/web/
-hermes plugins enable sift-fetch
-echo 'SIFT_FETCH_URL=http://127.0.0.1:11237' >> ~/.hermes/.env
-```
-
-```yaml
-# ~/.hermes/config.yaml
-web:
-  search_backend: searxng      # any search backend
-  extract_backend: sift-fetch
-```
-
-Optional: `SIFT_FETCH_API_KEY` (when the service has `API_KEY`), `SIFT_FETCH_TIMEOUT` (s, default 120).
-
-## Configuration
+### Configuration
 
 Environment variables (see [`config.py`](src/sift_fetch/config.py) for all of them):
 

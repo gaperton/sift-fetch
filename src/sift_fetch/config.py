@@ -27,6 +27,7 @@ URL_TIMEOUT = float(os.environ.get("URL_TIMEOUT", "60"))        # s, hard cap pe
 MIN_CHARS = int(os.environ.get("MIN_CHARS", "200"))             # below: the extractor "found nothing"
 MAX_CHARS = int(os.environ.get("MAX_CHARS", "0"))               # 0 = no truncation
 MAX_RAW_BYTES = int(os.environ.get("MAX_RAW_BYTES", str(30 * 1024 * 1024)))
+IDLE_EXIT = float(os.environ.get("IDLE_EXIT", "0"))             # s without requests, then exit (0 = never)
 ALLOW_PRIVATE = env_bool("ALLOW_PRIVATE")                       # allow LAN/loopback targets
 CLEANUP = env_bool("CLEANUP", True)                             # strip cookie banners/modals
 LOCALE = os.environ.get("LOCALE", "en-US")
