@@ -15,11 +15,12 @@ import lxml.etree
 import lxml.html
 
 from . import models
+from .tables import is_layout_table, table_rows
 from .config import MIN_CHARS, FetchError, log
 
 BLOCK_TAGS = {"p", "div", "li", "tr", "br", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article",
               "header", "footer", "main", "aside", "nav", "table", "ul", "ol", "pre", "blockquote",
-              "dd", "dt", "dl", "form", "figure", "figcaption", "hr", "td", "th"}
+              "dd", "dt", "dl", "form", "figure", "figcaption", "hr"}
 
 
 def html_text(html):
@@ -34,10 +35,10 @@ def html_text(html):
         if not isinstance(el.tag, str):
             continue
         tag = el.tag.lower()
-        if tag in BLOCK_TAGS:
+        if tag in ("td", "th"):  # cells of a row on one line, as innerText does (tab, then normalized)
+            el.tail = "\t" + (el.tail or "")
+        elif tag in BLOCK_TAGS:
             el.tail = "\n" + (el.tail or "")
-        elif tag in ("td", "th"):
-            el.tail = " " + (el.tail or "")
     lines = (re.sub(r"[ \t\r\f\v\xa0]+", " ", ln).strip() for ln in doc.text_content().split("\n"))
     return "\n".join(ln for ln in lines if ln)
 
@@ -124,35 +125,6 @@ def drop_tocs(doc, base):
         lst.drop_tree()
 
 
-# Not <p>/<ul>: Word/Confluence/CMS data tables wrap every cell's text in <p> (WebMainBench lost
-# 52 table rows on one page to that rule).
-CELL_BLOCKS = ".//h1|.//h2|.//h3|.//h4|.//h5|.//h6"
-
-
-def _rows(t):
-    return t.xpath("./tr|./thead/tr|./tbody/tr|./tfoot/tr")
-
-
-def is_layout_table(t):
-    """Layout (not data) table, Readability-style: role=presentation, a short (<= 5 rows) wrapper of
-    another table, one column, headings inside cells, or a short table (<= 3 rows) with a prose-sized cell
-    (paulgraham.com: the whole essay in one cell of a one-row table). A table with th/thead/caption
-    is data; data tables with long descriptions have many rows."""
-    if (t.get("role") or "").lower() in ("presentation", "none"):
-        return True
-    rows = _rows(t)
-    if t.xpath(".//table") and len(rows) <= 5:
-        return True  # page skeleton (header/nav/content/footer); a long table with a nested one is data
-    if t.xpath(".//th|./thead|./caption"):
-        return False
-    cells = [c for r in rows for c in r if c.tag in ("td", "th")]
-    if not cells or max(sum(1 for c in r if c.tag in ("td", "th")) for r in rows) <= 1:
-        return True
-    if any(c.xpath(CELL_BLOCKS) for c in cells):
-        return True
-    return len(rows) <= 3 and any(len(" ".join(c.text_content().split())) > 400 for c in cells)
-
-
 def unwrap_layout_tables(doc):
     """Layout tables -> plain blocks, innermost first (an inner data table survives its wrapper);
     the converter would otherwise render the whole page as one Markdown table row."""
@@ -180,7 +152,7 @@ def split_at_nested_tables(t):
     list (Wikipedia: a route map inside an infobox row). Cut the outer table at each row that holds a
     table: rows before -> a table, that row's cells -> blocks (the inner table among them), rows after
     -> a table."""
-    rows = _rows(t)
+    rows = table_rows(t)
     if not any(r.xpath(".//table") for r in rows):
         return
     out = lxml.html.Element("div")
@@ -217,21 +189,50 @@ LINK_BLOCKS = {"div", "p", "section", "article", "header", "footer", "ul", "ol",
 TITLE_CLASS = re.compile(r"headline|title|heading", re.I)
 
 
+def _text_len(el):
+    return len(" ".join((el.text_content() or "").split()))
+
+
+def _inline_heading(a):
+    """A heading inside the link that is not a block, plus other text next to it: a card built of
+    spans (ExploreBoston: kicker, <span role="heading" aria-level="3">, source, time). The heading
+    becomes a real one and the spans around it get spaces, which the page draws with CSS."""
+    title = next((el for el in a.iter() if el is not a and isinstance(el.tag, str)
+                  and (el.get("role") or "").lower() == "heading"), None)
+    if title is None or _text_len(a) <= _text_len(title) + 3:
+        return None
+    try:
+        level = min(6, max(2, int(title.get("aria-level") or 3)))
+    except ValueError:
+        level = 3
+    title.tag = f"h{level}"
+    for attr in ("role", "aria-level"):
+        title.attrib.pop(attr, None)
+    for el in a.iter():
+        if el is not a and isinstance(el.tag, str) and el.getnext() is not None and not (el.tail or "")[:1].isspace():
+            el.tail = " " + (el.tail or "")
+    return title
+
+
 def split_block_links(doc):
-    """A link around a whole teaser card (headline and description blocks: CNN, BBC front pages)
-    renders as one Markdown link with the blocks run together ("[Headline Description](url)"). Put
-    the link on the headline (a heading, else a block whose class says headline/title, else the
-    first) and keep the other blocks as plain text after it."""
+    """A link around a whole teaser card renders as one Markdown link with the card's parts run
+    together ("[Headline Description](url)"): headline and description blocks (CNN, BBC front pages)
+    or spans (ExploreBoston). Put the link on the headline (a heading, a role="heading" element, else
+    a block whose class says headline/title, else the first block) and keep the rest as plain text."""
     for a in list(doc.iter("a")):
         if not (a.get("href") or "").strip():
             continue
         leaves = [el for el in a.iter(*LINK_BLOCKS) if (el.text_content() or "").strip()
                   and not any((d.text_content() or "").strip() for d in el.iterdescendants(*LINK_BLOCKS))]
-        if len(leaves) < 2:
+        title = next((el for el in leaves if el.tag in HEADINGS), None) if len(leaves) >= 2 else None
+        if title is None:
+            title = _inline_heading(a)
+        if title is None and len(leaves) >= 2:  # (no `or`: an lxml element without children is falsy)
+            title = next((el for el in leaves if TITLE_CLASS.search(el.get("class") or "")), None)
+            if title is None:
+                title = leaves[0]
+        if title is None:
             continue
-        title = (next((el for el in leaves if el.tag in HEADINGS), None)
-                 or next((el for el in leaves if TITLE_CLASS.search(el.get("class") or "")), None)
-                 or leaves[0])
         link = lxml.html.Element("a", href=a.get("href"))
         link.text, title.text = title.text, None
         link.extend(list(title))
@@ -352,8 +353,11 @@ def flatten_data_table(t):
     as in the page."""
     for attr in ("border", "cellpadding", "cellspacing"):
         t.attrib.pop(attr, None)
+    for tr in table_rows(t):  # spacer rows (Hacker News) would be rows of empty cells
+        if not (tr.text_content() or "").strip() and not tr.xpath(".//img"):
+            tr.drop_tree()
     pending = {}  # column -> how many more rows a rowspan from above still covers
-    for tr in _rows(t):
+    for tr in table_rows(t):
         cells = [c for c in tr if c.tag in ("td", "th")]
         grid, col = [], 0
         for cell in cells:
@@ -380,7 +384,7 @@ def flatten_data_table(t):
             tr.remove(cell)
         tr.extend(g if g is not None else lxml.html.Element("td") for g in grid)
     # short rows padded to the widest one: the converter lists a table with ragged rows too
-    widths = [(tr, sum(1 for c in tr if c.tag in ("td", "th"))) for tr in _rows(t)]
+    widths = [(tr, sum(1 for c in tr if c.tag in ("td", "th"))) for tr in table_rows(t)]
     width = max((n for _, n in widths), default=0)
     for tr, n in widths:
         tr.extend(lxml.html.Element("td") for _ in range(width - n))

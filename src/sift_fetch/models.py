@@ -16,6 +16,7 @@ import re
 import threading
 import time
 
+from . import restore
 from .config import (FALLBACK, HTMLSIFT_DEVICE, HTMLSIFT_MODE, PULPIE_DEVICE, PULPIE_MODEL,
                      PULPIE_MPS_FP16, log)
 
@@ -134,7 +135,9 @@ class HtmlSift:
         selected = set(np.flatnonzero(probs > hx.THRESHOLD).tolist())
         if not selected:
             return {"html": "", "max_prob": max_prob}
+        original = restore.snapshot(root)
         hx.prune(root, pieces, selected)
+        restore.restore(root, original)  # rows/cells/items cut out of tables and lists the model kept
         hx.sanitize(root)
         # libxml2 percent-encodes whitespace in href/src on output ("...?a=b\r" -> "%0D"), so drop
         # it first, as browsers do (WHATWG: tabs/newlines removed anywhere, spaces at the ends)
