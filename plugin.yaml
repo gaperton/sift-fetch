@@ -1,7 +1,7 @@
 manifest_version: 2
 api_version: 1
 name: sift-fetch
-version: 0.2.0
+version: 0.3.0
 description: "Main-content extraction for web_extract: plain HTTP first, headless Chromium when a page needs it, model-based extraction (htmlsift, Pulpie) to clean Markdown, PDFs through pdf-inspector and MinerU (formulas and tables). Runs locally on its own server process, which the plugin installs and starts itself; GPU (NVIDIA or Apple silicon) when present. Extract-only: pair it with any search backend."
 author: gaperton
 license: MIT

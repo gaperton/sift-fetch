@@ -1,6 +1,6 @@
 [project]
 name = "sift-fetch"
-version = "0.2.0"
+version = "0.3.0"
 description = "Fetch web pages and extract their main content as Markdown for LLMs: plain HTTP first, headless Chromium when needed, htmlsift + Pulpie extraction. Open WebUI-compatible loader API."
 readme = "README.md"
 license = "MIT"
