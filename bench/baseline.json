@@ -1,27 +1,27 @@
 {
- "revision": "105487c+changes",
+ "revision": "4a086d0+changes",
  "date": "2026-12-01",
  "summary": {
   "snap": {
    "pages": 42,
-   "seconds": 9.7,
+   "seconds": 10.8,
    "missing": 1
   },
   "wcxb": {
    "pages": 511,
-   "seconds": 33.4,
-   "p": 0.8551,
-   "r": 0.9381,
-   "f1": 0.8703,
-   "with": 0.8548,
-   "without": 0.0695
+   "seconds": 36.7,
+   "p": 0.8587,
+   "r": 0.941,
+   "f1": 0.876,
+   "with": 0.8568,
+   "without": 0.0641
   },
   "wmb": {
    "pages": 545,
-   "seconds": 75.6,
-   "p": 0.9107,
+   "seconds": 80.2,
+   "p": 0.911,
    "r": 0.955,
-   "f1": 0.912,
+   "f1": 0.9121,
    "tables": 129,
    "tables_cellF1": 0.7416,
    "tables_rows": 0.6231

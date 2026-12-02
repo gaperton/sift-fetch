@@ -51,9 +51,10 @@ def test_reference_list_is_not_a_toc():
 
 @pytest.mark.parametrize("max_prob, md_len, full_len, nothing", [
     (0.3, 2000, 10000, True),     # no block over the threshold
-    (0.9, 200, 10000, True),      # one teaser of a big front page
-    (0.9, 2000, 10000, False),
-    (0.9, 200, 3000, False),      # small page: a short result can be the whole content
+    (0.88, 2000, 10000, True),    # not sure enough (Al Jazeera's front page: one teaser at 0.88)
+    (0.95, 200, 10000, True),     # one teaser of a big front page
+    (0.95, 2000, 10000, False),
+    (0.95, 200, 3000, False),     # small page: a short result can be the whole content
 ])
 def test_found_nothing(max_prob, md_len, full_len, nothing):
     assert found_nothing({"max_prob": max_prob}, "x" * md_len, "y" * full_len) is nothing

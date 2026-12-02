@@ -508,12 +508,23 @@ def page_base(html, url):
 
 
 
+# When Pulpie gets a try and when its result replaces htmlsift's. Measured on all 1,098 benchmark pages
+# with both models run on each (bench/README.md): Pulpie is better on listings, collections and
+# service pages (WCXB), htmlsift on articles, forums and products and on WebMainBench (which it is
+# trained on, and which counts teaser lists as boilerplate). Trying Pulpie below max_prob 0.9 instead
+# of 0.5 and keeping its result only when it is twice as long: WCXB F1 +0.006, WebMainBench unchanged,
+# Pulpie runs on 3.4% of pages instead of 2.6%. Taking the longer of both models' results on every
+# page scored higher on WCXB but let Pulpie's page chrome into ordinary articles (F1 -0.3 to -0.85).
+FALLBACK_BELOW_PROB = 0.9
+FALLBACK_MIN_GAIN = 2.0
+
+
 def found_nothing(res, md, full):
-    """True when htmlsift evidently missed the main content: no block over threshold (max_prob < 0.5),
-    or the result is a tiny share of a big page (one teaser of a front page)."""
+    """True when htmlsift may have missed the main content: its most likely block is below
+    FALLBACK_BELOW_PROB, or the result is a tiny share of a big page (one teaser of a front page)."""
     if res is None or md is None:
         return True
-    if res.get("max_prob", 1.0) < 0.5:
+    if res.get("max_prob", 1.0) < FALLBACK_BELOW_PROB:
         return True
     return len(full) > 5000 and len(md) < 0.05 * len(full)
 
@@ -538,7 +549,7 @@ def extract(html, url, fallback_text=""):
         md, res = run_model(models.htmlsift, html, url)
         if models.pulpie.ex is not None and found_nothing(res, md, full):
             md2, _ = run_model(models.pulpie, html, url)
-            if md2 is not None and len(md2) > len(md or ""):
+            if md2 is not None and len(md2) > FALLBACK_MIN_GAIN * len(md or ""):
                 md, method = md2, "pulpie"
     if md is None or (len(md) < MIN_CHARS and len(full) > len(md)):  # the models kept (almost) nothing
         md, method = full, "innertext"
