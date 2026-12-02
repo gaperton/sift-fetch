@@ -3,6 +3,10 @@ __pycache__/
 *.pyc
 .env
 
-# Regression datasets downloaded by bench/data/fetch.py (Hugging Face, pinned commits)
+# Regression datasets downloaded by bench/data/fetch.py (pinned commits, hash-checked)
 bench/data/wcxb/
 bench/data/wmb/
+bench/data/snapshots/
+
+# bench/eval.py and bench/tables.py output (per-page Markdown, large)
+bench/results/

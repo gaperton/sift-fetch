@@ -166,3 +166,13 @@ Environment variables (see [`config.py`](src/sift_fetch/config.py) for all of th
 | `FAST_PATH` | `true` | try plain HTTP before the browser |
 | `DOMAIN_MEMORY_FILE` | `~/.local/state/sift-fetch/domains.json` | per-host browser memory; empty = in memory only |
 | `MAX_CHARS` | `0` | truncate Markdown (0 = never) |
+
+## Development
+
+Unit tests (no models, under a second) and the extraction benchmark on 1,098 real pages with
+reference outputs (~2 minutes): see [`bench/README.md`](bench/README.md).
+
+```sh
+uv run --extra gpu --group test pytest
+uv run --extra gpu python bench/eval.py against HEAD
+```

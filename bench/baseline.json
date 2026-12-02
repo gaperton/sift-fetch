@@ -1,0 +1,76 @@
+{
+ "revision": "105487c+changes",
+ "date": "2026-12-01",
+ "summary": {
+  "snap": {
+   "pages": 42,
+   "seconds": 9.7,
+   "missing": 1
+  },
+  "wcxb": {
+   "pages": 511,
+   "seconds": 33.4,
+   "p": 0.8551,
+   "r": 0.9381,
+   "f1": 0.8703,
+   "with": 0.8548,
+   "without": 0.0695
+  },
+  "wmb": {
+   "pages": 545,
+   "seconds": 75.6,
+   "p": 0.9107,
+   "r": 0.955,
+   "f1": 0.912,
+   "tables": 129,
+   "tables_cellF1": 0.7416,
+   "tables_rows": 0.6231
+  }
+ },
+ "checked": {
+  "wmb.f1": {
+   "direction": 1,
+   "tolerance": 0.002
+  },
+  "wmb.p": {
+   "direction": 1,
+   "tolerance": 0.003
+  },
+  "wmb.r": {
+   "direction": 1,
+   "tolerance": 0.003
+  },
+  "wmb.tables_cellF1": {
+   "direction": 1,
+   "tolerance": 0.005
+  },
+  "wmb.tables_rows": {
+   "direction": 1,
+   "tolerance": 0.005
+  },
+  "wcxb.f1": {
+   "direction": 1,
+   "tolerance": 0.002
+  },
+  "wcxb.p": {
+   "direction": 1,
+   "tolerance": 0.003
+  },
+  "wcxb.r": {
+   "direction": 1,
+   "tolerance": 0.003
+  },
+  "wcxb.with": {
+   "direction": 1,
+   "tolerance": 0.003
+  },
+  "wcxb.without": {
+   "direction": -1,
+   "tolerance": 0.003
+  },
+  "snap.missing": {
+   "direction": -1,
+   "tolerance": 0
+  }
+ }
+}

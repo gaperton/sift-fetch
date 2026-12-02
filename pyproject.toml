@@ -24,6 +24,10 @@ dependencies = [
 # Pulpie fallback for pages where htmlsift finds no main content (Pulpie weights: CC BY-NC 4.0)
 gpu = ["torch>=2.4,<3", "transformers>=5,<6", "pulpie>=0.0.2,<0.0.3"]
 
+[dependency-groups]
+# not "dev": uv installs that group by default, and the Hermes plugin's environment needs no test tools
+test = ["pytest>=8,<10"]
+
 [project.scripts]
 sift-fetch = "sift_fetch.server:main"
 
@@ -38,3 +42,6 @@ packages = ["src/sift_fetch"]
 # pulpie 0.0.2 pins transformers<5 (htmlsift base needs 5.x; sift_fetch.models restores the one RoPE
 # function Pulpie's model code needs, output unchanged) and uses selectolax's Modest backend, removed in 1.0.
 override-dependencies = ["transformers>=5,<6", "selectolax>=0.4,<1"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

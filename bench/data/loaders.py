@@ -5,7 +5,7 @@
     gt = ground_truth("wcxb")[page_id]
 
 Datasets: "wcxb" (511 pages), "wmb" (545), "snap" (42). Page ids are strings.
-wcxb and wmb are downloaded by fetch.py; snap is in the repository.
+All three are downloaded by fetch.py (snap from the gaperton/sift-fetch-tests repository).
 """
 import json
 import os
@@ -31,6 +31,7 @@ def _wmb_rows():
 
 def _snap_manifest():
     """Manifest entries that have a saved page (3 of the 45 don't: a PDF and two anti-bot blocks)."""
+    _need(os.path.join(SNAP, "manifest.json"), "snap")
     with open(os.path.join(SNAP, "manifest.json"), encoding="utf-8") as f:
         return [m for m in json.load(f) if os.path.exists(os.path.join(SNAP, f"{m['id']}.html"))]
 

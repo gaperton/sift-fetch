@@ -105,9 +105,10 @@ def drop_tocs(doc, base):
     """Remove in-page tables of contents ("In this article", "Contents", "On this page"): a list of
     >= 3 items whose text is almost all in-page links, plus a short heading right before it.
     Wikipedia's reference list (back-links + citation text) is mostly plain text, so it stays."""
+    root = doc.getroottree().getroot()  # not doc: a fragment parses into an implied <html><body>
     for lst in list(doc.iter("ul", "ol")):
-        if lst.getroottree().getroot() is not doc:
-            continue  # inside a list already removed
+        if lst.getroottree().getroot() is not root:
+            continue  # inside a list already removed (a dropped subtree is its own root)
         links = lst.xpath(".//a[@href]")
         # .//li: a TOC fragment can nest one item per level (ul > li > ul > li > ul > li*N)
         if len(lst.xpath(".//li")) < 3 or not links or not all(in_page(a.get("href"), base) for a in links):

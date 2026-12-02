@@ -1,0 +1,44 @@
+# Quality checks
+
+Two layers, both run from the repository root:
+
+| | What | Time | Needs |
+|---|---|---|---|
+| `tests/` | unit tests of the HTML → Markdown heuristics, one case per bug found on a real page | < 1 s | no models |
+| `bench/` | the full `extract()` on 1,098 real pages, scored against three reference datasets | ~2 min | models, datasets |
+
+```sh
+uv run --extra gpu --group test pytest            # unit tests
+python bench/data/fetch.py                         # once: download the datasets (~180 MB, hash-checked)
+uv run --extra gpu python bench/eval.py run        # the working tree -> bench/results/work.jsonl
+uv run --extra gpu python bench/eval.py check      # exit 1 if a metric dropped below bench/baseline.json
+```
+
+## Before changing a heuristic
+
+1. `bench/eval.py run` on the unchanged tree (or rely on `bench/baseline.json`).
+2. Make the change, add a unit test for the case that motivated it.
+3. `bench/eval.py against HEAD`: both versions on every page, with the pages that got better or worse.
+   `bench/eval.py compare bench/results/work.jsonl bench/results/rev-HEAD.jsonl --show PAGE_ID` prints one
+   page's Markdown diff.
+4. Read the pages that got worse before deciding: a drop can be the reference disagreeing with a
+   reasonable choice (WebMainBench keeps layout wrapper tables, WCXB counts comment threads as boilerplate).
+5. When the change is in, `bench/eval.py run` and `bench/eval.py baseline` record the new numbers in
+   `bench/baseline.json` (commit it with the change).
+
+## Metrics (`bench/metrics.py`)
+
+| Metric | Dataset | Meaning |
+|---|---|---|
+| `p` / `r` / `f1` | wmb, wcxb | words of the output against the reference (bags of words, Markdown reduced to text) |
+| `with` / `without` | wcxb | share of must-have / must-not-have snippets in the output (`without`: lower is better) |
+| `tables_cellF1` / `tables_rows` | wmb | each reference table against the best-matching output table: cell F1, share of rows found whole |
+| `missing` | snap | must-contain phrases not in the output (lower is better) |
+
+`check` fails when a metric is worse than the baseline by more than its tolerance (in `bench/eval.py`,
+`CHECKED`; 0.002–0.005 for the means, 0 for `snap.missing`).
+
+`bench/tables.py` is the diagnostic view of tables: every reference table scored after each stage
+(page HTML, model selection, `tidy_main_html`, Markdown) and the stage that loses it.
+
+The datasets themselves are described in [`data/README.md`](data/README.md).

@@ -1,11 +1,13 @@
 # Regression datasets
 
 Frozen pages with reference output, for measuring what a change to sift-fetch's extraction does.
-Three sets, 1098 pages in all. The two public benchmarks are downloaded from Hugging Face at pinned
-commits (every file hash-checked, ~160 MB, git-ignored); the 42 saved pages are in the repository:
+Three sets, 1098 pages in all, downloaded at pinned commits (every file hash-checked, ~180 MB,
+git-ignored): the two public benchmarks from Hugging Face, the 42 saved pages from
+[gaperton/sift-fetch-tests](https://github.com/gaperton/sift-fetch-tests).
 
 ```sh
-python bench/data/fetch.py        # wcxb + wmb -> bench/data/wcxb/, bench/data/wmb/
+python bench/data/fetch.py        # all three -> bench/data/wcxb/, bench/data/wmb/, bench/data/snapshots/
+python bench/data/fetch.py snap   # one
 ```
 
 `loaders.py` reads all three (standard library only):
@@ -46,6 +48,9 @@ for page_id, url, html in pages("wcxb"):
 
 ## snap: 42 saved pages
 
+- Source: [gaperton/sift-fetch-tests](https://github.com/gaperton/sift-fetch-tests) at commit `2831cc6`,
+  each file checked against `snapshots.sha256` here. Kept out of this repository so the Hermes plugin
+  installs small and its install scanner does not read third-party pages as plugin code.
 - Rendered by sift-fetch's predecessor in headless Chromium on 2026-11-28: the DOM before overlay
   cleanup, scripts stripped, `<base href>` set to the original URL so relative links resolve. Seven
   files later got a `<meta charset="utf-8">`.

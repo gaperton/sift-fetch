@@ -1,12 +1,12 @@
-"""Download the public regression datasets from Hugging Face, at pinned commits, verifying every file.
+"""Download the regression datasets at pinned commits, verifying every file.
 
-    python bench/data/fetch.py            # both
+    python bench/data/fetch.py            # all three
     python bench/data/fetch.py wmb        # one
 
-wcxb -> bench/data/wcxb/  (test split: html/<id>.html, ground-truth/<id>.json, LICENSE, README.md)
-wmb  -> bench/data/wmb/WebMainBench_545.jsonl
+wcxb -> bench/data/wcxb/  (Hugging Face; test split: html/<id>.html, ground-truth/<id>.json, LICENSE, README.md)
+wmb  -> bench/data/wmb/WebMainBench_545.jsonl  (Hugging Face)
+snap -> bench/data/snapshots/  (GitHub gaperton/sift-fetch-tests; SHA-256 of each file in snapshots.sha256)
 Files already present with the right hash are skipped. Standard library only, no token needed.
-The 42 saved pages (snapshots/) are not downloadable and live in the repository.
 """
 import hashlib
 import json
@@ -30,6 +30,11 @@ WMB_REPO = "opendatalab/WebMainBench"
 WMB_REV = "5da0972e9b58d0c7891ae75053ced97c268f52e3"
 WMB_FILE = "WebMainBench_545.jsonl"
 WMB_SHA256 = "0efaa4b49a45e320a27fe6e5a0b6aad5b57259fc3321ac3448519cacc74c537e"
+
+
+SNAP_REPO = "gaperton/sift-fetch-tests"
+SNAP_REV = "2831cc6a1bc83876173805d722f77acc27df552f"
+SNAP_SUMS = os.path.join(HERE, "snapshots.sha256")
 
 
 def get(url, timeout=120):
@@ -115,7 +120,29 @@ def fetch_wmb():
     print(f"wmb: {dest}, verified")
 
 
+def fetch_snap():
+    """The 42 saved pages and their manifest, from a separate repository: they are kept out of the
+    sift-fetch repository so the Hermes plugin installs small (and the plugin scanner does not read
+    third-party pages as plugin code)."""
+    root = os.path.join(HERE, "snapshots")
+    with open(SNAP_SUMS) as f:
+        sums = dict(reversed(line.split()) for line in f if line.strip())
+    sha = lambda want: (lambda d: hashlib.sha256(d).hexdigest() == want)
+
+    def one(item):
+        name, want = item
+        dest = os.path.join(root, name)
+        if os.path.exists(dest) and sha(want)(open(dest, "rb").read()):
+            return 0
+        download(f"https://raw.githubusercontent.com/{SNAP_REPO}/{SNAP_REV}/snapshots/{name}", dest, sha(want))
+        return 1
+
+    with ThreadPoolExecutor(8) as pool:
+        got = sum(pool.map(one, sorted(sums.items())))
+    print(f"snap: {len(sums)} files in {root}, {got} downloaded, all verified")
+
+
 if __name__ == "__main__":
-    want = sys.argv[1:] or ["wcxb", "wmb"]
+    want = sys.argv[1:] or ["wcxb", "wmb", "snap"]
     for name in want:
-        {"wcxb": fetch_wcxb, "wmb": fetch_wmb}[name]()
+        {"wcxb": fetch_wcxb, "wmb": fetch_wmb, "snap": fetch_snap}[name]()
