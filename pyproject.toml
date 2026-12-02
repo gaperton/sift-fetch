@@ -16,6 +16,7 @@ dependencies = [
     "lxml>=5,<7",
     "html-to-markdown>=3.22,<4",
     "pypdf>=5,<8",
+    "pdf-inspector>=1.27,<2",
     "htmlsift>=0.3.1,<0.4",
 ]
 
@@ -23,6 +24,15 @@ dependencies = [
 # htmlsift base model on the GPU (otherwise the int8 ONNX "mini" model runs on the CPU), plus the
 # Pulpie fallback for pages where htmlsift finds no main content (Pulpie weights: CC BY-NC 4.0)
 gpu = ["torch>=2.4,<3", "transformers>=5,<6", "pulpie>=0.0.2,<0.0.3"]
+
+# MinerU: the second PDF stage for formulas and tables. Heavy (torch + models), so it is opt-in;
+# without it PDFs still go through pdf-inspector (fast, text layer, no formulas). On Apple Silicon
+# the standard tier runs its VLM through MLX instead of PyTorch/MPS.
+pdf = [
+    "mineru[torch]>=4.3,<5",
+    "mlx>=0.32,<0.33; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx-vlm>=0.8,<0.9; sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
 
 [dependency-groups]
 # not "dev": uv installs that group by default, and the Hermes plugin's environment needs no test tools

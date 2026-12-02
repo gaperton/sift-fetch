@@ -107,7 +107,8 @@ class SiftFetchProvider(WebSearchProvider):
     def get_setup_schema(self) -> dict[str, Any]:
         return {
             "name": "sift-fetch", "badge": "free · local",
-            "tag": "Page extraction on this machine: HTTP + headless Chromium, model-based main content "
-                   "(GPU when present). Sets itself up on first use, or run `hermes sift-fetch setup`.",
+            "tag": "Page extraction on this machine: HTTP + headless Chromium, model-based main content, "
+                   "PDFs via pdf-inspector and MinerU (formulas/tables). Sets itself up on first use, "
+                   "or run `hermes sift-fetch setup`.",
             "env_vars": [],
         }

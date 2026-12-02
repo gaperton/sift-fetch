@@ -6,7 +6,8 @@ plugin (hermes-plugin/) calls the same endpoint.
 
 Per URL (pipeline.py):
   1. Fast path (httpfetch.py): plain HTTP GET + extraction. Good enough for most static pages,
-     PDFs, JSON and plain text (~0.1-1s).
+     JSON and plain text (~0.1-1s). PDFs use pdf-inspector first, then MinerU for formulas/tables
+     when installed (pdf.py).
   2. heuristics.py decides whether that result is usable. If not (non-2xx, anti-bot page,
      JS app shell, consent wall, script junk...), the page is rendered in Chromium
      (browser.py): waits for hydration, sits out anti-bot interstitials, strips overlays.

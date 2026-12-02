@@ -284,12 +284,12 @@ async def _render(url):
             msg = str(e)
             if "Download is starting" in msg or "net::ERR_ABORTED" in msg:
                 final, ctype, body = await fetch_raw(url, ua=bm.ua)  # PDFs and other files
-                return (final, *from_raw(final, ctype, body))
+                return (final, *await asyncio.to_thread(from_raw, final, ctype, body))
             raise FetchError(msg.splitlines()[0])
         ctype = ((await resp.header_value("content-type")) or "").lower() if resp else ""
         if ctype and "html" not in ctype:
             final, ctype, body = await fetch_raw(url, ua=bm.ua)
-            return (final, *from_raw(final, ctype, body))
+            return (final, *await asyncio.to_thread(from_raw, final, ctype, body))
         status = resp.status if resp else 0
         if status >= 400 and status not in ANTIBOT_STATUSES:
             raise FetchError(f"HTTP {status}", status)

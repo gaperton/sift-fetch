@@ -107,7 +107,8 @@ async def fast_fetch(url, ua=None):
         return Fast(None, str(e), None, http_failed=True)  # let the browser try
     text = decode(ctype, body)
     if not is_html(ctype, text):
-        return Fast((final, *from_raw(final, ctype, body)), None, None, html=False)  # PDF, JSON, text
+        result = await asyncio.to_thread(from_raw, final, ctype, body)  # PDF/MinerU is blocking
+        return Fast((final, *result), None, None, html=False)  # PDF, JSON, text
     full = html_text(text)
     md, method, meta = await asyncio.to_thread(extract, text, final, full)
     why = needs_browser(text, md, full)

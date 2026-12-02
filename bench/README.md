@@ -41,4 +41,8 @@ uv run --extra gpu python bench/eval.py check      # exit 1 if a metric dropped 
 `bench/tables.py` is the diagnostic view of tables: every reference table scored after each stage
 (page HTML, model selection, `tidy_main_html`, Markdown) and the stage that loses it.
 
+`bench/pdf_modes.py` compares pdf-inspector's modes on one PDF (classification, plain text,
+per-page Markdown, full Markdown, optional OCR), with characters/headings/tables/LaTeX markers and
+timing. MinerU is the second PDF stage in `sift_fetch.pdf`; install it with `uv sync --extra pdf`.
+
 The datasets themselves are described in [`data/README.md`](data/README.md).

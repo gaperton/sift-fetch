@@ -6,7 +6,8 @@ HTTP service compatible with [Open WebUI](https://openwebui.com)'s external web 
 
 Per URL:
 
-1. **Plain HTTP first** (~0.1–1 s). Most pages, PDFs, JSON and text need nothing more.
+1. **Plain HTTP first** (~0.1–1 s). Most pages, JSON and text need nothing more. PDFs go through
+   pdf-inspector first; with MinerU installed, formula/table-heavy documents get a second pass.
 2. **Headless Chromium when needed**: heuristics catch JS app shells, consent walls, anti-bot
    interstitials, error pages and thin results. The browser waits for hydration, sits out
    challenges and strips overlays. A per-host memory learns where the browser helps and where it
@@ -50,6 +51,10 @@ web:
     (`feyninc/pulpie-orange-small`, ~420 MB). They go to the standard Hugging Face cache
     (`~/.cache/huggingface`). Pulpie's model code comes from its Hugging Face repo at the pinned
     revision (`trust_remote_code`).
+  - MinerU and its PDF models when `pdf_engine` is `auto` on a GPU or `mineru` (optional `pdf`
+    extra). On Apple Silicon this is the `standard` tier with the native MLX VLM (`mlx-vlm`);
+    first use downloads the models. PDFs then get LaTeX formulas and tables, with base64 page
+    images always stripped.
   - Chromium from Playwright's download servers, into Playwright's standard cache.
 
   Until setup finishes, `web_extract` fails fast and Hermes uses its fallback extractors. With
@@ -143,8 +148,10 @@ the file.
 | `GET /health` | `{"status": "ok", "htmlsift": "base", "pulpie": true}`; 503 when the browser is down. |
 
 `metadata`: `source`, `final_url` (after redirects), `title`, `author`, `date`, `description`,
-`language`, `sitename`, `extractor` (`htmlsift` / `pulpie` / `innertext` / `pypdf` / `raw`),
-`fetcher` (`http` / `browser` / `http-memory` / `http-fallback`).
+`language`, `sitename`, `extractor` (`htmlsift` / `pulpie` / `innertext` / `pdf-inspector` /
+`pdf-inspector-ocr` / `mineru` / `pypdf` / `raw`), `fetcher` (`http` / `browser` / `http-memory` /
+`http-fallback`). PDFs also report `pdf_engine`, `pdf_type`, `page_count`, `pages_with_tables`,
+`pages_with_columns`, `needs_ocr` and, after MinerU, `formulas` and `mineru_seconds`.
 
 **Open WebUI**: Admin Settings → Web Search → Loader → Web Loader Engine = `external`,
 URL = `http://<host>:11237/crawl`, API key = the service's `API_KEY` (or empty).
@@ -166,6 +173,14 @@ Environment variables (see [`config.py`](src/sift_fetch/config.py) for all of th
 | `FAST_PATH` | `true` | try plain HTTP before the browser |
 | `DOMAIN_MEMORY_FILE` | `~/.local/state/sift-fetch/domains.json` | per-host browser memory; empty = in memory only |
 | `MAX_CHARS` | `0` | truncate Markdown (0 = never) |
+| `PDF_ENGINE` | `auto` | `inspector` (pdf-inspector only), `mineru` (always), `auto` (MinerU for formulas or tables pdf-inspector renders badly; plain tables stay on pdf-inspector) |
+| `PDF_INSPECTOR_OCR` | `false` | pdf-inspector's OCR mode; needs PDFium + ONNX Runtime, no formulas |
+| `PDF_MINERU_TIER` | `standard` on Apple Silicon, `basic` elsewhere | MinerU tier: `basic` has formulas/tables without a VLM; `standard`/`advanced` add a VLM |
+| `PDF_MINERU_VLM` | `mlx` on Apple Silicon, `auto` elsewhere | MinerU VLM engine: `mlx` (native `mlx-vlm`), `llama-cpp`, `vllm`, `auto` |
+| `PDF_MINERU_OCR_MODE` | `txt` | MinerU OCR mode: `auto` / `txt` / `ocr` |
+| `PDF_MAX_PAGES` | `0` | parse only the first N pages (0 = all) |
+| `PDF_MINERU_MAX_PAGES` | `50` | documents longer than this never start MinerU in `auto`; they stay on pdf-inspector (0 = no limit) |
+| `PDF_MINERU_TIMEOUT` | `300` | seconds per PDF for MinerU |
 
 ## Development
 
@@ -176,3 +191,18 @@ reference outputs (~2 minutes): see [`bench/README.md`](bench/README.md).
 uv run --extra gpu --group test pytest
 uv run --extra gpu python bench/eval.py against HEAD
 ```
+
+PDF: pdf-inspector is installed by default. MinerU (formulas + tables) is the optional `pdf`
+extra; the first run downloads its models. On Apple Silicon the `pdf` extra includes MLX and the
+default is `standard` + native `mlx-vlm`; elsewhere the default stays `basic`. Base64 images are
+always stripped from the output.
+
+```sh
+uv sync --extra pdf
+uv run python bench/pdf_modes.py paper.pdf          # compare pdf-inspector modes
+uv run python bench/pdf_modes.py --ocr paper.pdf    # needs PDFium + ONNX Runtime
+```
+
+`PDF_ENGINE=mineru` forces MinerU for every PDF; `PDF_ENGINE=inspector` keeps the fast stage only.
+In `auto`, documents over `PDF_MINERU_MAX_PAGES` (default 50) stay on pdf-inspector even if they
+contain tables or formulas; only the explicit `PDF_ENGINE=mineru` bypasses that limit.

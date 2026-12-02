@@ -5,7 +5,6 @@ html-to-markdown renders it, after tidy_main_html has fixed what the converter w
 both models keep (almost) nothing, the page's visible text is served instead. Title, author, date etc.
 come from the page's own markup (meta tags, Open Graph, JSON-LD).
 """
-import io
 import json
 import re
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
@@ -15,6 +14,7 @@ import lxml.etree
 import lxml.html
 
 from . import models
+from .pdf import extract_pdf
 from .tables import is_layout_table, table_rows
 from .config import MIN_CHARS, FetchError, log
 
@@ -639,19 +639,6 @@ def page_meta(html):
     return meta
 
 
-def extract_pdf(data):
-    from pypdf import PdfReader
-    reader = PdfReader(io.BytesIO(data))
-    text = "\n\n".join((p.extract_text() or "").strip() for p in reader.pages)
-    meta = {}
-    info = reader.metadata
-    if info and info.title:
-        meta["title"] = str(info.title)
-    if info and info.author:
-        meta["author"] = str(info.author)
-    return text.strip(), meta
-
-
 def decode(ctype, body):
     charset = "utf-8"
     if "charset=" in ctype:
@@ -668,9 +655,8 @@ def is_html(ctype, text):
 
 def from_raw(url, ctype, body):
     """Raw HTTP body -> (markdown, method, meta) by content type."""
-    if "pdf" in ctype or body[:5] == b"%PDF-":
-        text, meta = extract_pdf(body)
-        return text, "pypdf", meta
+    if "pdf" in ctype or b"%PDF-" in body[:1024]:
+        return extract_pdf(body, url)
     text = decode(ctype, body)
     if is_html(ctype, text):
         return extract(text, url, html_text(text))

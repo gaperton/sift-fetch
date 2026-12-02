@@ -1,6 +1,10 @@
 """Settings (all from environment variables), logging and the shared error type."""
 import logging
 import os
+import platform
+import sys
+
+APPLE_SILICON = sys.platform == "darwin" and platform.machine() == "arm64"
 
 
 def env_bool(name, default=False):
@@ -27,6 +31,24 @@ URL_TIMEOUT = float(os.environ.get("URL_TIMEOUT", "60"))        # s, hard cap pe
 MIN_CHARS = int(os.environ.get("MIN_CHARS", "200"))             # below: the extractor "found nothing"
 MAX_CHARS = int(os.environ.get("MAX_CHARS", "0"))               # 0 = no truncation
 MAX_RAW_BYTES = int(os.environ.get("MAX_RAW_BYTES", str(30 * 1024 * 1024)))
+# PDF: pdf-inspector is the fast first stage (text layer, plain tables; no formulas). MinerU is the
+# main stage for formulas and damaged tables, installed by the `pdf` extra. auto = run MinerU only
+# when the first stage sees math-looking text or a table it renders badly; mineru = always;
+# inspector = never.
+PDF_ENGINE = os.environ.get("PDF_ENGINE", "auto").lower()
+PDF_INSPECTOR_OCR = env_bool("PDF_INSPECTOR_OCR")               # needs PDFium + ONNX Runtime; no formulas
+PDF_MAX_PAGES = max(0, int(os.environ.get("PDF_MAX_PAGES", "0")))  # 0 = all pages
+# Large documents stay on pdf-inspector: MinerU is never started for a PDF longer than this in
+# auto mode. 0 = no limit. An explicit PDF_ENGINE=mineru overrides the cap.
+PDF_MINERU_MAX_PAGES = max(0, int(os.environ.get("PDF_MINERU_MAX_PAGES", "50")))
+# Apple Silicon defaults to the standard tier with the native MLX VLM (formulas/tables + better
+# layout); other platforms keep the small basic models.
+PDF_MINERU_TIER = os.environ.get(
+    "PDF_MINERU_TIER", "standard" if APPLE_SILICON else "basic").lower()  # basic | standard | advanced
+PDF_MINERU_VLM = os.environ.get(
+    "PDF_MINERU_VLM", "mlx" if APPLE_SILICON else "auto").lower()  # auto | mlx | llama-cpp | vllm
+PDF_MINERU_OCR_MODE = os.environ.get("PDF_MINERU_OCR_MODE", "txt").lower()  # auto | txt | ocr
+PDF_MINERU_TIMEOUT = max(1.0, float(os.environ.get("PDF_MINERU_TIMEOUT", "300")))  # s, per document
 IDLE_EXIT = float(os.environ.get("IDLE_EXIT", "0"))             # s without requests, then exit (0 = never)
 ALLOW_PRIVATE = env_bool("ALLOW_PRIVATE")                       # allow LAN/loopback targets
 CLEANUP = env_bool("CLEANUP", True)                             # strip cookie banners/modals

@@ -2,7 +2,7 @@ manifest_version: 2
 api_version: 1
 name: sift-fetch
 version: 0.2.0
-description: "Main-content extraction for web_extract: plain HTTP first, headless Chromium when a page needs it, model-based extraction (htmlsift, Pulpie) to clean Markdown. Runs locally on its own server process, which the plugin installs and starts itself; GPU (NVIDIA or Apple silicon) when present. Extract-only: pair it with any search backend."
+description: "Main-content extraction for web_extract: plain HTTP first, headless Chromium when a page needs it, model-based extraction (htmlsift, Pulpie) to clean Markdown, PDFs through pdf-inspector and MinerU (formulas and tables). Runs locally on its own server process, which the plugin installs and starts itself; GPU (NVIDIA or Apple silicon) when present. Extract-only: pair it with any search backend."
 author: gaperton
 license: MIT
 homepage: https://github.com/gaperton/sift-fetch
@@ -23,6 +23,10 @@ config_schema:
     type: str
     default: auto
     description: "auto (GPU when an NVIDIA GPU or Apple silicon is present), gpu, or cpu (small install, no torch: htmlsift mini only)."
+  pdf_engine:
+    type: str
+    default: auto
+    description: "PDF parsing: auto (pdf-inspector first; on Apple Silicon MinerU standard + MLX for formulas or damaged tables, on other GPUs basic; documents over 50 pages stay on pdf-inspector), inspector (fast, no formulas), or mineru (install and use MinerU even on CPU; large download)."
   idle_minutes:
     type: int
     default: 30

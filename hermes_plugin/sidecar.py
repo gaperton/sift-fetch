@@ -44,13 +44,17 @@ ENV_NAME = "sift-fetch"  # pm environment name
 ROOT = Path(__file__).resolve().parent.parent  # the plugin directory = the sift-fetch project
 SRC = ROOT / "src"
 FRONT_PAGE_MODELS = ("orange-small", "orange-base", "off")
+APPLE_SILICON = sys.platform == "darwin" and platform.machine() == "arm64"
 
 # Environment variables passed to the server; everything else in Hermes's environment (provider API
 # keys among it) stays out of the child process.
 PASS_ENV = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ",
             "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
             "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
-            "HF_HOME", "HF_HUB_CACHE", "HF_ENDPOINT", "XDG_CACHE_HOME", "PLAYWRIGHT_BROWSERS_PATH")
+            "HF_HOME", "HF_HUB_CACHE", "HF_ENDPOINT", "XDG_CACHE_HOME", "PLAYWRIGHT_BROWSERS_PATH",
+            "PDF_MINERU_TIER", "PDF_MINERU_VLM", "PDF_MINERU_OCR_MODE", "PDF_MAX_PAGES",
+            "PDF_MINERU_MAX_PAGES", "PDF_MINERU_TIMEOUT", "PDF_INSPECTOR_OCR", "PDFIUM_LIB_PATH",
+            "ORT_DYLIB_PATH")
 
 
 class NotReady(Exception):
@@ -63,26 +67,40 @@ class NotReady(Exception):
 class Settings:
     gpu: bool
     front_page_model: str  # orange-small | orange-base | off
+    pdf_engine: str        # auto | inspector | mineru
     idle_minutes: int
 
     @classmethod
     def from_ctx(cls, ctx, accelerator: str | None = None) -> "Settings":
         acc = str(accelerator or ctx.get_config("accelerator", "auto")).strip().lower()
         model = str(ctx.get_config("front_page_model", "orange-small")).strip().lower()
+        pdf_engine = str(ctx.get_config("pdf_engine", "auto")).strip().lower()
         try:
             idle = max(1, int(ctx.get_config("idle_minutes", 30)))
         except (TypeError, ValueError):
             idle = 30
         return cls(gpu=acc == "gpu" or (acc == "auto" and gpu_present()),
                    front_page_model=model if model in FRONT_PAGE_MODELS else "orange-small",
+                   pdf_engine=pdf_engine if pdf_engine in ("auto", "inspector", "mineru") else "auto",
                    idle_minutes=idle)
+
+    def mineru(self) -> bool:
+        """Whether this setup installs MinerU: auto = only on a GPU (CPU keeps the small install)."""
+        return self.pdf_engine == "mineru" or (self.pdf_engine == "auto" and self.gpu)
 
     def server_env(self) -> dict[str, str]:
         """sift-fetch configuration for this setup (see src/sift_fetch/config.py)."""
         pulpie = self.gpu and self.front_page_model != "off"
-        return {"HTMLSIFT_MODE": "base" if self.gpu else "mini",
-                "FALLBACK": "pulpie" if pulpie else "",
-                "PULPIE_MODEL": self.front_page_model if pulpie else "orange-small"}
+        engine = "inspector" if not self.mineru() else self.pdf_engine
+        env = {"HTMLSIFT_MODE": "base" if self.gpu else "mini",
+               "FALLBACK": "pulpie" if pulpie else "",
+               "PULPIE_MODEL": self.front_page_model if pulpie else "orange-small",
+               "PDF_ENGINE": engine}
+        if self.mineru():
+            # Apple Silicon runs the standard-tier VLM on MLX; other GPUs stay on basic/auto.
+            env["PDF_MINERU_TIER"] = "standard" if APPLE_SILICON else "basic"
+            env["PDF_MINERU_VLM"] = "mlx" if APPLE_SILICON else "auto"
+        return env
 
     def fingerprint(self) -> str:
         """What a prepared environment must match: the locked dependencies and this setup."""
@@ -179,9 +197,10 @@ def prepare(settings: Settings, echo=None) -> dict:
                               "settings": asdict(settings)})
         try:
             import pm
-            extras = ("gpu",) if settings.gpu else ()
+            extras = tuple(name for name, on in (("gpu", settings.gpu), ("pdf", settings.mineru())) if on)
             say(f"building the Python environment ({'GPU' if settings.gpu else 'CPU'}"
-                f"{': torch is a large download' if settings.gpu else ''}) ...")
+                f"{': torch is a large download' if settings.gpu else ''}"
+                f"{', MinerU PDF models' if settings.mineru() else ''}) ...")
             python = Path(pm.ensure_project_environment(ENV_NAME, ROOT, extras=extras, explicit=True))
             say("downloading model weights and Chromium ...")
             log = data_dir() / "prefetch.log"
