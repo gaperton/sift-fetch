@@ -41,8 +41,30 @@ uv run --extra gpu python bench/eval.py check      # exit 1 if a metric dropped 
 `bench/tables.py` is the diagnostic view of tables: every reference table scored after each stage
 (page HTML, model selection, `tidy_main_html`, Markdown) and the stage that loses it.
 
+## PDF (`bench/pdf_eval.py`)
+
+PDFs are measured on [olmOCR-bench](https://huggingface.co/datasets/allenai/olmOCR-bench)
+(Allen AI, ODC-BY) with its official scorer: single PDF pages with pass/fail tests for text present
+or absent, reading order, table cells and their neighbours, and formulas (compared as rendered by
+KaTeX). `prepare` takes the first 40 PDFs of each of its 7 categories (formulas from arXiv, headers
+and footers, small print, multi-column, old scans, old scans with math, tables): 276 pages, 1,613
+tests, at a pinned commit.
+
+```sh
+python bench/pdf_eval.py prepare                             # once: ~60 MB -> bench/data/olmocr/
+python bench/pdf_eval.py setup-scorer                        # once: olmocr[bench] + Chromium in bench/.olmocr-venv
+uv run --extra gpu --extra pdf python bench/pdf_eval.py run  # auto + inspector; add mineru with --candidates
+python bench/pdf_eval.py score                               # per candidate and category
+python bench/pdf_eval.py check                               # auto against bench/pdf_baseline.json
+```
+
+`auto` is what the service serves (`sift_fetch.pdf.extract_pdf`); `inspector` is the first stage
+alone; `mineru` runs MinerU on every page, the ceiling of the second stage. MinerU takes ~7 s per
+single page (mostly start-up; ~1 s a page in longer documents), so a run with it takes ~40 minutes.
+Without the `pdf` extra, `auto` is pdf-inspector alone.
+
 `bench/pdf_modes.py` compares pdf-inspector's modes on one PDF (classification, plain text,
 per-page Markdown, full Markdown, optional OCR), with characters/headings/tables/LaTeX markers and
-timing. MinerU is the second PDF stage in `sift_fetch.pdf`; install it with `uv sync --extra pdf`.
+timing.
 
 The datasets themselves are described in [`data/README.md`](data/README.md).

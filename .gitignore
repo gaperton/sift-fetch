@@ -7,6 +7,10 @@ __pycache__/
 bench/data/wcxb/
 bench/data/wmb/
 bench/data/snapshots/
+bench/data/olmocr/
 
 # bench/eval.py and bench/tables.py output (per-page Markdown, large)
 bench/results/
+
+# bench/pdf_eval.py setup-scorer: the official olmOCR-bench scorer's own environment
+bench/.olmocr-venv/

@@ -169,7 +169,7 @@ the file.
 
 `metadata`: `source`, `final_url` (after redirects), `title`, `author`, `date`, `description`,
 `language`, `sitename`, `extractor` (`htmlsift` / `pulpie` / `innertext` / `pdf-inspector` /
-`pdf-inspector-ocr` / `mineru` / `pypdf` / `raw`), `fetcher` (`http` / `browser` / `http-memory` /
+`pdf-inspector-ocr` / `pdf-inspector-text` / `mineru` / `raw`), `fetcher` (`http` / `browser` / `http-memory` /
 `http-fallback`). PDFs also report `pdf_engine`, `pdf_type`, `page_count`, `pages_with_tables`,
 `pages_with_columns`, `needs_ocr` and, after MinerU, `formulas` and `mineru_seconds`.
 
@@ -189,7 +189,7 @@ Environment variables (see [`config.py`](src/sift_fetch/config.py) for all of th
 | `CONCURRENCY` | `8` | pages rendered in the browser at once |
 | `ALLOW_PRIVATE` | `false` | allow LAN/loopback targets (SSRF guard off) |
 | `MAX_URLS` | `20` | URLs per `/crawl` request (more are dropped) |
-| `URL_TIMEOUT` | `60` | seconds per URL, fetch and extraction together |
+| `URL_TIMEOUT` | `105` | seconds per URL, fetch and extraction together (room for a 50-page PDF through MinerU) |
 | `HTMLSIFT_MODE` | `auto` | `base` (torch) / `mini` (ONNX, CPU) / `auto` (base when torch is installed) |
 | `HTMLSIFT_DEVICE` / `PULPIE_DEVICE` | auto | `cuda` / `mps` / `cpu`; auto picks CUDA, then the Apple GPU |
 | `FALLBACK` | `pulpie` | second model for pages htmlsift is unsure about (front pages, listings); empty = none |
@@ -199,14 +199,13 @@ Environment variables (see [`config.py`](src/sift_fetch/config.py) for all of th
 | `DOMAIN_MEMORY_FILE` | `~/.local/state/sift-fetch/domains.json` | per-host browser memory; empty = in memory only |
 | `MAX_CHARS` | `0` | truncate Markdown (0 = never) |
 | `IDLE_EXIT` | `0` | exit after this many seconds without requests (the Hermes plugin sets it); 0 = never |
-| `PDF_ENGINE` | `auto` | `inspector` (pdf-inspector only), `mineru` (always), `auto` (MinerU for formulas or tables pdf-inspector renders badly; plain tables stay on pdf-inspector) |
+| `PDF_ENGINE` | `auto` | `inspector` (pdf-inspector only), `mineru` (always), `auto` (MinerU for scans, with OCR; for text pdf-inspector's Markdown lost; for formulas; for tables it renders badly. Plain tables stay on pdf-inspector) |
 | `PDF_INSPECTOR_OCR` | `false` | pdf-inspector's OCR mode; needs PDFium + ONNX Runtime, no formulas |
 | `PDF_MINERU_TIER` | `standard` on Apple Silicon, `basic` elsewhere | MinerU tier: `basic` has formulas/tables without a VLM; `standard`/`advanced` add a VLM |
 | `PDF_MINERU_VLM` | `mlx` on Apple Silicon, `auto` elsewhere | MinerU VLM engine: `mlx` (native `mlx-vlm`), `llama-cpp`, `vllm`, `auto` |
 | `PDF_MINERU_OCR_MODE` | `txt` | MinerU OCR mode: `auto` / `txt` / `ocr` |
 | `PDF_MAX_PAGES` | `0` | parse only the first N pages (0 = all) |
-| `PDF_MINERU_MAX_PAGES` | `50` | documents longer than this never start MinerU in `auto`; they stay on pdf-inspector (0 = no limit) |
-| `PDF_MINERU_TIMEOUT` | `300` | seconds per PDF for MinerU |
+| `PDF_MINERU_MAX_PAGES` | `50` | documents longer than this never start MinerU in `auto`; they stay on pdf-inspector (0 = no limit). MinerU takes ~5 s to start, then ~1 s a page (up to 1.7 s with dense math) on an M5 Max |
 
 ## Development
 

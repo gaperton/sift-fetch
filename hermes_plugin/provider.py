@@ -20,7 +20,8 @@ from . import sidecar
 logger = logging.getLogger(__name__)
 
 START_WAIT = 60     # s to wait for the managed server to come up (models load in ~20 s)
-CALL_BUDGET = 110   # s for the whole extract(); Hermes cancels it at web.extract_timeout (120 s)
+CALL_BUDGET = 115   # s for the whole extract(); Hermes cancels it at web.extract_timeout (120 s);
+                    # the server caps a URL at URL_TIMEOUT + 5 = 110 s (a long PDF through MinerU)
 
 
 def _failed(urls: list[str], error: str) -> list[dict[str, Any]]:

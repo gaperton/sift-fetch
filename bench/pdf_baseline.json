@@ -1,0 +1,36 @@
+{
+ "revision": "2407727",
+ "date": "2026-12-02",
+ "olmocr_bench": "54a96a6fb6a2bd3b297e59869491db4d3625b711",
+ "pages_per_category": 40,
+ "auto": {
+  "overall": 74.2,
+  "arxiv_math": 73.4,
+  "headers_footers": 70.6,
+  "long_tiny_text": 93.2,
+  "multi_column": 69.3,
+  "old_scans": 36.1,
+  "old_scans_math": 74.0,
+  "table_tests": 78.8
+ },
+ "inspector": {
+  "overall": 28.5,
+  "arxiv_math": 0.0,
+  "headers_footers": 56.3,
+  "long_tiny_text": 10.8,
+  "multi_column": 56.9,
+  "old_scans": 13.9,
+  "old_scans_math": 0.0,
+  "table_tests": 37.2
+ },
+ "mineru": {
+  "overall": 79.8,
+  "arxiv_math": 82.1,
+  "headers_footers": 95.2,
+  "long_tiny_text": 89.6,
+  "multi_column": 75.2,
+  "old_scans": 36.1,
+  "old_scans_math": 74.0,
+  "table_tests": 88.9
+ }
+}

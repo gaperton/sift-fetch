@@ -27,7 +27,7 @@ CHALLENGE_WAIT = float(os.environ.get("CHALLENGE_WAIT", "8"))   # s, total anti-
 SETTLE_MAX = float(os.environ.get("SETTLE_MAX", "3"))           # s, max wait for a thin page's DOM to stop changing
 RICH_CHARS = int(os.environ.get("RICH_CHARS", "1500"))          # visible text after first paint -> no scroll/wait
 FIRST_SETTLE = float(os.environ.get("FIRST_SETTLE", "1"))       # s, max wait for first paint / quick hydration
-URL_TIMEOUT = float(os.environ.get("URL_TIMEOUT", "60"))        # s, hard cap per URL
+URL_TIMEOUT = float(os.environ.get("URL_TIMEOUT", "105"))       # s, hard cap per URL (room for MinerU on a long PDF)
 MIN_CHARS = int(os.environ.get("MIN_CHARS", "200"))             # below: the extractor "found nothing"
 MAX_CHARS = int(os.environ.get("MAX_CHARS", "0"))               # 0 = no truncation
 MAX_RAW_BYTES = int(os.environ.get("MAX_RAW_BYTES", str(30 * 1024 * 1024)))
@@ -38,8 +38,9 @@ MAX_RAW_BYTES = int(os.environ.get("MAX_RAW_BYTES", str(30 * 1024 * 1024)))
 PDF_ENGINE = os.environ.get("PDF_ENGINE", "auto").lower()
 PDF_INSPECTOR_OCR = env_bool("PDF_INSPECTOR_OCR")               # needs PDFium + ONNX Runtime; no formulas
 PDF_MAX_PAGES = max(0, int(os.environ.get("PDF_MAX_PAGES", "0")))  # 0 = all pages
-# Large documents stay on pdf-inspector: MinerU is never started for a PDF longer than this in
-# auto mode. 0 = no limit. An explicit PDF_ENGINE=mineru overrides the cap.
+# Long documents stay on pdf-inspector: auto never starts MinerU for more pages than this (0 = no
+# limit); PDF_ENGINE=mineru overrides it. MinerU has no time limit of its own: on an M5 Max it takes
+# ~5 s to start and ~1 s a page, up to 1.7 s with dense math (a 47-page paper: ~80 s, inside URL_TIMEOUT).
 PDF_MINERU_MAX_PAGES = max(0, int(os.environ.get("PDF_MINERU_MAX_PAGES", "50")))
 # Apple Silicon defaults to the standard tier with the native MLX VLM (formulas/tables + better
 # layout); other platforms keep the small basic models.
@@ -48,7 +49,6 @@ PDF_MINERU_TIER = os.environ.get(
 PDF_MINERU_VLM = os.environ.get(
     "PDF_MINERU_VLM", "mlx" if APPLE_SILICON else "auto").lower()  # auto | mlx | llama-cpp | vllm
 PDF_MINERU_OCR_MODE = os.environ.get("PDF_MINERU_OCR_MODE", "txt").lower()  # auto | txt | ocr
-PDF_MINERU_TIMEOUT = max(1.0, float(os.environ.get("PDF_MINERU_TIMEOUT", "300")))  # s, per document
 IDLE_EXIT = float(os.environ.get("IDLE_EXIT", "0"))             # s without requests, then exit (0 = never)
 ALLOW_PRIVATE = env_bool("ALLOW_PRIVATE")                       # allow LAN/loopback targets
 CLEANUP = env_bool("CLEANUP", True)                             # strip cookie banners/modals
