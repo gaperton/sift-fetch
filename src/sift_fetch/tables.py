@@ -12,9 +12,10 @@ def table_rows(t):
 
 def is_layout_table(t):
     """Layout (not data) table, Readability-style: role=presentation, a short (<= 5 rows) wrapper of
-    another table, one column, headings inside cells, or a short table (<= 3 rows) with a prose-sized cell
-    (paulgraham.com: the whole essay in one cell of a one-row table). A table with th/thead/caption
-    is data; data tables with long descriptions have many rows."""
+    another table, one column, headings inside cells, a single row with an empty (image-only) cell, or
+    a short table (<= 3 rows) with a prose-sized cell (paulgraham.com: the whole essay in one cell of a
+    one-row table). A table with th/thead/caption is data; data tables with long descriptions have
+    many rows."""
     if (t.get("role") or "").lower() in ("presentation", "none"):
         return True
     rows = table_rows(t)
@@ -27,4 +28,6 @@ def is_layout_table(t):
         return True
     if any(c.xpath(CELL_BLOCKS) for c in cells):
         return True
+    if len(rows) == 1 and any(not c.text_content().strip() for c in cells):
+        return True  # a thumbnail cell next to its text, one table per card (wvinbath.com: 50 of them)
     return len(rows) <= 3 and any(len(" ".join(c.text_content().split())) > 400 for c in cells)

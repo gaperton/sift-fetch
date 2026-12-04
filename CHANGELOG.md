@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.3.1 — 2026-12-04
+
+### PDFs: MinerU stays loaded
+
+MinerU now runs in its own long-lived worker process instead of starting for every PDF. Its
+models stay loaded between PDFs. Same output, same olmOCR-bench score (75.2%), 2.4x faster on
+an M5 Max:
+
+| olmOCR-bench, 276 pages | 0.3.0 | 0.3.1 |
+|---|---|---|
+| median, pages that go to MinerU | 7.3 s | 2.8 s |
+| p90, all pages | 9.7 s | 5.2 s |
+| whole run | 25 min | 11 min |
+
+- The worker exits after 5 minutes without a PDF and frees its memory (`PDF_MINERU_IDLE`). The
+  first PDF after that takes about 6 s longer.
+- A MinerU crash no longer touches web pages: the PDF gets the first stage's result and the
+  next PDF starts a new worker.
+- **Watchdog.** MinerU once deadlocked on a page it normally parses in 3 s, and every later PDF
+  waited behind it. A parse now gets 60 s plus 10 s a page (`PDF_MINERU_WATCHDOG`), and 300 s
+  more when it starts the worker (model loading, and the download on first use). Past that the
+  worker is killed and the PDF gets the first stage's result. Real parses take a fraction of
+  that: 47 pages of dense math take about 85 s.
+- **The cause of that deadlock** is a race in model loading, not in MinerU: transformers reads
+  weights from 4 threads, and safetensors can deadlock between its lazy initialisation and
+  Python's GIL. Weights now load in one thread (`HF_DEACTIVATE_ASYNC_LOAD=1`, set by default for
+  the service and the worker). Loading takes as long as before. The same race could hang the
+  service at start, while loading htmlsift and Pulpie.
+- Metadata: `mineru_warm` (false when this PDF started the worker), `mineru_pages`.
+
+### Web pages
+
+- One-row tables with an image-only cell are layout, not data: a page of 50 episode cards
+  (wvinbath.com) came out as 50 one-row Markdown tables.
+
+### When you update
+
+```sh
+hermes plugins update sift-fetch
+```
+
+The version is in `pyproject.toml`, so the plugin runs its setup once more on first use. The
+dependencies did not change: nothing new is downloaded.
+
 ## 0.3.0 — 2026-12-02
 
 ### PDFs: real parsing instead of plain text
@@ -15,7 +59,7 @@
   stage's result.
 
 On [olmOCR-bench](https://huggingface.co/datasets/allenai/olmOCR-bench) (276 pages, 1,613
-tests), `auto` passes 74.2% of tests. pdf-inspector alone passes 28.5%; MinerU on every page
+tests), `auto` passes 75.2% of tests (0.2.0: 29.8%). pdf-inspector alone passes 28.5%; MinerU on every page
 passes 79.8%. Measured on Apple Silicon with MinerU's standard tier.
 
 New setting **`pdf_engine`**:

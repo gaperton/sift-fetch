@@ -65,7 +65,8 @@ web:
   - MinerU and its PDF models when `pdf_engine` is `auto` on a GPU or `mineru` (optional `pdf`
     extra). On Apple Silicon this is the `standard` tier with the native MLX VLM (`mlx-vlm`);
     first use downloads the models. PDFs then get LaTeX formulas and tables, with base64 page
-    images always stripped.
+    images always stripped. MinerU runs in its own worker process, started by the service on the
+    first PDF that needs it and stopped after 5 minutes without one (`PDF_MINERU_IDLE`).
   - Chromium from Playwright's download servers, into Playwright's standard cache.
 
   Until setup finishes, `web_extract` fails fast and Hermes uses its fallback extractors. With
@@ -171,7 +172,8 @@ the file.
 `language`, `sitename`, `extractor` (`htmlsift` / `pulpie` / `innertext` / `pdf-inspector` /
 `pdf-inspector-ocr` / `pdf-inspector-text` / `mineru` / `raw`), `fetcher` (`http` / `browser` / `http-memory` /
 `http-fallback`). PDFs also report `pdf_engine`, `pdf_type`, `page_count`, `pages_with_tables`,
-`pages_with_columns`, `needs_ocr` and, after MinerU, `formulas` and `mineru_seconds`.
+`pages_with_columns`, `needs_ocr` and, after MinerU, `formulas`, `mineru_seconds` and `mineru_warm`
+(false when this PDF started the MinerU worker).
 
 **Open WebUI**: Admin Settings → Web Search → Loader → Web Loader Engine = `external`,
 URL = `http://<host>:11237/crawl`, API key = the service's `API_KEY` (or empty).
@@ -205,7 +207,9 @@ Environment variables (see [`config.py`](src/sift_fetch/config.py) for all of th
 | `PDF_MINERU_VLM` | `mlx` on Apple Silicon, `auto` elsewhere | MinerU VLM engine: `mlx` (native `mlx-vlm`), `llama-cpp`, `vllm`, `auto` |
 | `PDF_MINERU_OCR_MODE` | `txt` | MinerU OCR mode: `auto` / `txt` / `ocr` |
 | `PDF_MAX_PAGES` | `0` | parse only the first N pages (0 = all) |
-| `PDF_MINERU_MAX_PAGES` | `50` | documents longer than this never start MinerU in `auto`; they stay on pdf-inspector (0 = no limit). MinerU takes ~5 s to start, then ~1 s a page (up to 1.7 s with dense math) on an M5 Max |
+| `PDF_MINERU_MAX_PAGES` | `50` | documents longer than this never start MinerU in `auto`; they stay on pdf-inspector (0 = no limit). On an M5 Max, warm MinerU takes ~3 s for one page, ~11 s for a 15-page paper, ~85 s for 47 pages of dense math |
+| `PDF_MINERU_IDLE` | `300` | seconds without a PDF before the MinerU worker exits and frees its models (0 = keep it while the service runs). Its first PDF after a start takes ~6 s longer (model loading) |
+| `PDF_MINERU_WATCHDOG` | `10` | a MinerU parse gets 60 s plus this many seconds a page (300 s more when it starts the worker); past that the worker is killed and the PDF gets pdf-inspector's result. Guards against a MinerU deadlock (seen once); real parses take a fraction of it. 0 = off |
 
 ## Development
 

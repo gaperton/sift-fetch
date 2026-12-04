@@ -1,15 +1,15 @@
 {
- "revision": "4a086d0+changes",
- "date": "2026-12-01",
+ "revision": "2457262+changes",
+ "date": "2026-12-04",
  "summary": {
   "snap": {
    "pages": 42,
-   "seconds": 10.8,
+   "seconds": 17.6,
    "missing": 1
   },
   "wcxb": {
    "pages": 511,
-   "seconds": 36.7,
+   "seconds": 55.3,
    "p": 0.8587,
    "r": 0.941,
    "f1": 0.876,
@@ -18,13 +18,13 @@
   },
   "wmb": {
    "pages": 545,
-   "seconds": 80.2,
+   "seconds": 145.6,
    "p": 0.911,
    "r": 0.955,
    "f1": 0.9121,
    "tables": 129,
-   "tables_cellF1": 0.7416,
-   "tables_rows": 0.6231
+   "tables_cellF1": 0.7364,
+   "tables_rows": 0.6192
   }
  },
  "checked": {

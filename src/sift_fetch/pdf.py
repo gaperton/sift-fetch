@@ -16,20 +16,18 @@ MinerU embeds page images as ``data:image/...;base64,...`` URIs; they are always
 figure can add a megabyte to a response, and the service returns text for LLMs, not a page preview.
 """
 import importlib.util
-import json
-import os
 import re
-import subprocess
-import sys
-import tempfile
-import threading
 import time
-from pathlib import Path
 
-from .config import (PDF_ENGINE, PDF_INSPECTOR_OCR, PDF_MAX_PAGES, PDF_MINERU_MAX_PAGES,
-                     PDF_MINERU_OCR_MODE, PDF_MINERU_TIER, PDF_MINERU_VLM, log)
+from .config import (PDF_ENGINE, PDF_INSPECTOR_OCR, PDF_MAX_PAGES, PDF_MINERU_IDLE, PDF_MINERU_MAX_PAGES,
+                     PDF_MINERU_OCR_MODE, PDF_MINERU_TIER, PDF_MINERU_VLM, PDF_MINERU_WATCHDOG, log)
+from .mineru_worker import Worker
 
-_MINERU_LOCK = threading.Lock()
+WATCHDOG_BASE = 60.0    # s per parse, on top of PDF_MINERU_WATCHDOG a page
+WATCHDOG_START = 300.0  # s more when the parse starts the worker (see config.PDF_MINERU_WATCHDOG)
+
+# Models stay loaded between PDFs (mineru_worker.py).
+_MINERU = Worker(idle=PDF_MINERU_IDLE, start_grace=WATCHDOG_START)
 
 _MD_DATA_IMAGE = re.compile(r"!\[[^\]]*\]\(\s*data:image/[^)]*\)", re.I | re.S)
 _HTML_DATA_IMAGE = re.compile(r"<img\b[^>]*\bsrc\s*=\s*[\"']data:image/[^\"']*[\"'][^>]*>", re.I | re.S)
@@ -195,42 +193,34 @@ def _text_lost(md, text):
     return len(text) >= TEXT_LOST_MIN and len((md or "").strip()) < TEXT_LOST_SHARE * len(text)
 
 
-def _mineru_extract(data, ocr_mode=None):
-    """Run MinerU locally (no remote service) and return its Markdown, without base64 images.
-    One MinerU at a time (its models take GPU memory); a second PDF waits for the first."""
+def _mineru_extract(data, ocr_mode=None, pages=None):
+    """Run MinerU locally (no remote service) in its worker process and return its Markdown, without
+    base64 images. One MinerU at a time (its models take GPU memory); a second PDF waits for the first."""
     ocr_mode = ocr_mode or PDF_MINERU_OCR_MODE
     if not HAS_MINERU:
         raise RuntimeError("MinerU is not installed; install the `pdf` extra")
-    with tempfile.TemporaryDirectory(prefix="sift-pdf-") as tmp:
-        pdf_path = os.path.join(tmp, "input.pdf")
-        out_path = os.path.join(tmp, "output.md")
-        config_path = os.path.join(tmp, "mineru.yaml")
-        Path(pdf_path).write_bytes(data)
-        # A per-run config keeps the app's ~/.mineru config untouched and pins the VLM engine
-        # (MLX on Apple Silicon, auto elsewhere).
-        Path(config_path).write_text(
-            json.dumps({"model": {"vlm": {"engine": PDF_MINERU_VLM}}}), encoding="utf-8")
-        cmd = [sys.executable, "-m", "mineru.kit.main", "parse", pdf_path, "-o", out_path,
-               "--tier", PDF_MINERU_TIER, "--ocr-mode", ocr_mode,
-               "--disable-image-analysis", "--pages",
-               f"1-{PDF_MAX_PAGES}" if PDF_MAX_PAGES else "all"]
-        env = {**os.environ, "MINERU_CONFIG": config_path}
-        started = time.monotonic()
-        with _MINERU_LOCK:
-            proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", env=env)
-        stdout, stderr = proc.stdout, proc.stderr
-        if proc.returncode != 0:
-            detail = (stderr or stdout or "").strip()[-800:]
-            raise RuntimeError(f"mineru exited with {proc.returncode}: {detail}")
-        md = Path(out_path).read_text(encoding="utf-8", errors="replace") if os.path.exists(out_path) else stdout
-        return strip_base64_images(md), {
-            "pdf_engine": "mineru",
-            "mineru_tier": PDF_MINERU_TIER,
-            "mineru_vlm": PDF_MINERU_VLM,
-            "mineru_ocr_mode": ocr_mode,
-            "mineru_seconds": round(time.monotonic() - started, 1),
-        }
+    started = time.monotonic()
+    # pages: what MinerU will parse. Unknown (the first stage could not read the PDF, the likeliest
+    # place for a hang) counts as the auto page cap.
+    pages = pages or PDF_MAX_PAGES or PDF_MINERU_MAX_PAGES or 50
+    timeout = WATCHDOG_BASE + PDF_MINERU_WATCHDOG * pages if PDF_MINERU_WATCHDOG else None
+    md, pages, warm = _MINERU.parse(data, tier=PDF_MINERU_TIER, ocr_mode=ocr_mode, vlm=PDF_MINERU_VLM,
+                                    page_range=f"1-{PDF_MAX_PAGES}" if PDF_MAX_PAGES else "",
+                                    timeout=timeout)
+    return strip_base64_images(md), {
+        "pdf_engine": "mineru",
+        "mineru_tier": PDF_MINERU_TIER,
+        "mineru_vlm": PDF_MINERU_VLM,
+        "mineru_ocr_mode": ocr_mode,
+        "mineru_pages": pages,
+        "mineru_warm": warm,
+        "mineru_seconds": round(time.monotonic() - started, 1),
+    }
+
+
+def stop_mineru():
+    """Stop the MinerU worker (service shutdown); the next PDF that needs it starts a new one."""
+    _MINERU.stop()
 
 
 def extract_pdf(data, url=""):
@@ -275,7 +265,7 @@ def extract_pdf(data, url=""):
         # handwritten 1914 letter, against 696 with OCR).
         ocr_mode = "auto" if reason == "ocr" and PDF_MINERU_OCR_MODE == "txt" else PDF_MINERU_OCR_MODE
         try:
-            mineru_md, mineru_meta = _mineru_extract(data, ocr_mode=ocr_mode)
+            mineru_md, mineru_meta = _mineru_extract(data, ocr_mode=ocr_mode, pages=pages or None)
             if mineru_md.strip():
                 merged = {**meta, **mineru_meta}
                 merged["pdf_first_stage"] = method

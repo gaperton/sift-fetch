@@ -26,6 +26,7 @@ sift-fetch turns web pages and PDFs into main-content Markdown for LLMs. One cod
 | `src/sift_fetch/restore.py` | cells/rows htmlsift pruned out of a data table it kept come back |
 | `src/sift_fetch/tables.py` | layout vs data table rules, shared by extract.py and restore.py |
 | `src/sift_fetch/pdf.py` | PDF: pdf-inspector, its text layer as a check, then MinerU (`PDF_ENGINE=auto` routing, 50-page cap) |
+| `src/sift_fetch/mineru_worker.py` | MinerU in a long-lived worker process (warm models, idle exit, watchdog that kills a hung parse) |
 | `src/sift_fetch/server.py`, `config.py`, `ssrf.py` | FastAPI app, settings (environment variables), SSRF guard |
 | `hermes_plugin/` | the web_extract provider, the managed server (setup, start, idle stop), `hermes sift-fetch` CLI |
 | `tests/` | unit tests, no models, < 1 s |
@@ -43,6 +44,10 @@ uv run --extra gpu python bench/tables.py              # where tables get lost, 
 uv run --extra gpu --extra pdf python bench/pdf_eval.py run && python bench/pdf_eval.py score   # PDFs (see bench/README.md)
 hermes plugins validate .                              # what the Hermes catalog CI runs
 ```
+
+`hermes plugins validate .` scans every file in the directory, git-ignored ones too: `.venv`,
+`bench/.olmocr-venv` and the datasets fail its security scan locally. Run it on a clean copy
+(`git ls-files -co --exclude-standard`, or a fresh clone), as the catalog CI does.
 
 Keep the `--extra` flags the same between `uv` commands, or `uv` re-syncs the environment.
 
@@ -88,6 +93,9 @@ Check these before re-trying an idea; the numbers are on the 1,098 benchmark pag
 - **restore_card_links** only uses a link whose `aria-label` or text matches the headline, in a
   container of at most 12 links. Unlabelled links are share buttons as often as card overlays;
   `title=` holds Wikipedia's "Edit section: ..." labels.
+- **Weights load in one thread** (`HF_DEACTIVATE_ASYNC_LOAD=1`, config.py). transformers' 4-thread
+  loading deadlocked a MinerU process in safetensors (OnceLock vs GIL); one thread loads htmlsift
+  and Pulpie just as fast (24.1 s vs 24.2 s).
 - **Apple GPU**: htmlsift base on the Mac's CPU takes minutes per page (MPS is chosen
   automatically); Pulpie on MPS runs SDPA attention in fp16 (2.4x and 2.7x faster than eager fp32).
 

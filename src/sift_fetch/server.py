@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from . import httpfetch, models
+from . import httpfetch, models, pdf
 from .browser import bm
 from .config import ALLOW_PRIVATE, API_KEY, CONCURRENCY, HOST, IDLE_EXIT, MAX_URLS, PORT, log
 from .memory import memory
@@ -67,6 +67,7 @@ async def lifespan(_app):
     memory.save()
     await httpfetch.aclose()
     await bm.stop()
+    pdf.stop_mineru()
 
 
 app = FastAPI(title="sift-fetch", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

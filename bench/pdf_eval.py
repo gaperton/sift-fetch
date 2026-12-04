@@ -14,7 +14,7 @@ arxiv_math, headers_footers, long_tiny_text, multi_column, old_scans, old_scans_
 Candidates written by `run` (the working tree's sift_fetch.pdf):
     auto        extract_pdf with PDF_ENGINE=auto, what the service serves
     inspector   pdf-inspector's Markdown alone (the first stage)
-    mineru      MinerU on every page (the second stage's ceiling; ~7 s a page, slow)
+    mineru      MinerU on every page (the second stage's ceiling; ~3 s a page, slow)
 With both auto and mineru, MinerU runs once per page: auto's routing is the real one, its MinerU
 answers come from the mineru run (with the OCR mode auto would use).
 """

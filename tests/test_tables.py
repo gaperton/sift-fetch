@@ -83,6 +83,15 @@ def test_layout_wrapper_is_unwrapped_and_inner_table_kept():
     assert "| a | b |" in out and "| 1 | 2 |" in out
 
 
+def test_thumbnail_cards_are_not_tables():
+    # 0.3.0 regression: split_block_links unwrapped the <a> around each card, exposing its layout table
+    card = ('<a href="https://x/{0}.mp3"><table border="0" width="100%"><tr><td width="150"><img src="i.png"></td>'
+            '<td><p><a href="https://x/{0}.mp3">Episode {0}</a></p><p>February 3rd, 2017</p></td></tr></table></a>')
+    out = md("<div>" + "".join(card.format(i) for i in range(3)) + "</div>")
+    assert not table_lines(out)
+    assert "[Episode 1](https://x/1.mp3)" in out and "February 3rd, 2017" in out
+
+
 def table(html):
     return lxml.html.fromstring(html)
 
@@ -94,6 +103,9 @@ def table(html):
     (f"<table><tr><td>Row</td><td>{'word ' * 90}</td></tr></table>", True),  # an essay in one cell
     ("<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>", False),
     ("<table><tr><td>1.</td><td>First</td><td>507</td></tr><tr><td>2.</td><td>Second</td><td>300</td></tr></table>", False),
+    # a thumbnail next to its text, one table per item (wvinbath.com podcast list: 50 one-row tables)
+    ('<table><tr><td><img src="t.png"></td><td><p>Episode</p><p>Feb 3, 2017</p></td></tr></table>', True),
+    ("<table><tr><td>Price</td><td>$5</td></tr></table>", False),  # one row, every cell has text
 ])
 def test_is_layout_table(html, layout):
     assert is_layout_table(table(html)) is layout

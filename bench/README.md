@@ -59,8 +59,9 @@ python bench/pdf_eval.py check                               # auto against benc
 ```
 
 `auto` is what the service serves (`sift_fetch.pdf.extract_pdf`); `inspector` is the first stage
-alone; `mineru` runs MinerU on every page, the ceiling of the second stage. MinerU takes ~7 s per
-single page (mostly start-up; ~1 s a page in longer documents), so a run with it takes ~40 minutes.
+alone; `mineru` runs MinerU on every page, the ceiling of the second stage. MinerU stays warm in its
+worker process (`sift_fetch/mineru_worker.py`) and takes ~3 s per single page on an M5 Max (7-8 s
+when it started for every PDF), so a run with it takes ~15 minutes.
 Without the `pdf` extra, `auto` is pdf-inspector alone.
 
 `bench/pdf_modes.py` compares pdf-inspector's modes on one PDF (classification, plain text,

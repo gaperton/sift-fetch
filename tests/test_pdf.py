@@ -222,7 +222,7 @@ def test_scan_runs_mineru_with_ocr(monkeypatch):
     calls = []
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: calls.append(kw) or ("Dear Sir", {"pdf_engine": "mineru"}))
     md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
-    assert calls == [{"ocr_mode": "auto"}] and md == "Dear Sir"
+    assert [c["ocr_mode"] for c in calls] == ["auto"] and md == "Dear Sir"
 
 
 def test_text_pdf_keeps_txt_mode(monkeypatch):
@@ -231,7 +231,7 @@ def test_text_pdf_keeps_txt_mode(monkeypatch):
     calls = []
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: calls.append(kw) or ("$E=mc^2$", {"pdf_engine": "mineru"}))
     pdf.extract_pdf(b"%PDF-1.7")
-    assert calls == [{"ocr_mode": "txt"}]
+    assert [c["ocr_mode"] for c in calls] == ["txt"]
 
 
 def test_nothing_at_all_is_treated_as_a_scan(monkeypatch):
@@ -263,3 +263,23 @@ def test_mineru_failure_keeps_the_first_stage(monkeypatch):
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: (_ for _ in ()).throw(RuntimeError("mineru exited with 1")))
     md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
     assert method == "pdf-inspector" and meta["mineru_failed"] == "RuntimeError"
+
+
+def test_mineru_watchdog_scales_with_pages(monkeypatch):
+    seen = []
+
+    class Fake:
+        def parse(self, data, **kw):
+            seen.append(kw["timeout"])
+            return "text", 1, True
+
+    monkeypatch.setattr(pdf, "HAS_MINERU", True)
+    monkeypatch.setattr(pdf, "_MINERU", Fake())
+    monkeypatch.setattr(pdf, "PDF_MAX_PAGES", 0)
+    monkeypatch.setattr(pdf, "PDF_MINERU_MAX_PAGES", 50)
+    monkeypatch.setattr(pdf, "PDF_MINERU_WATCHDOG", 10.0)
+    pdf._mineru_extract(b"%PDF", pages=10)
+    pdf._mineru_extract(b"%PDF")  # page count unknown: counts as the 50-page cap
+    monkeypatch.setattr(pdf, "PDF_MINERU_WATCHDOG", 0.0)
+    pdf._mineru_extract(b"%PDF", pages=10)
+    assert seen == [160.0, 560.0, None]

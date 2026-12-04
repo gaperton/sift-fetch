@@ -6,6 +6,12 @@ import sys
 
 APPLE_SILICON = sys.platform == "darwin" and platform.machine() == "arm64"
 
+# Load model weights in one thread. transformers 5 reads safetensors from a pool of 4 threads, and
+# safetensors 0.8.0 can deadlock there: one thread holds its lazy OnceLock and waits for the GIL,
+# another holds the GIL and waits for the OnceLock (a MinerU process sat like that for two hours on
+# Dec 3, 2026). Costs a little at model loading only; the MinerU worker inherits it.
+os.environ.setdefault("HF_DEACTIVATE_ASYNC_LOAD", "1")
+
 
 def env_bool(name, default=False):
     return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
@@ -39,9 +45,17 @@ PDF_ENGINE = os.environ.get("PDF_ENGINE", "auto").lower()
 PDF_INSPECTOR_OCR = env_bool("PDF_INSPECTOR_OCR")               # needs PDFium + ONNX Runtime; no formulas
 PDF_MAX_PAGES = max(0, int(os.environ.get("PDF_MAX_PAGES", "0")))  # 0 = all pages
 # Long documents stay on pdf-inspector: auto never starts MinerU for more pages than this (0 = no
-# limit); PDF_ENGINE=mineru overrides it. MinerU has no time limit of its own: on an M5 Max it takes
-# ~5 s to start and ~1 s a page, up to 1.7 s with dense math (a 47-page paper: ~80 s, inside URL_TIMEOUT).
+# limit); PDF_ENGINE=mineru overrides it. MinerU has no time limit of its own: on an M5 Max, warm, it
+# takes ~3 s for one page, ~11 s for 15 pages, ~85 s for 47 pages of dense math (inside URL_TIMEOUT).
 PDF_MINERU_MAX_PAGES = max(0, int(os.environ.get("PDF_MINERU_MAX_PAGES", "50")))
+# The MinerU worker keeps its models loaded between PDFs and exits after this long without one: they
+# take several GB the HTML path does not need (0 = keep it until the service stops).
+PDF_MINERU_IDLE = max(0.0, float(os.environ.get("PDF_MINERU_IDLE", "300")))
+# Watchdog for a hung MinerU (it deadlocked once on a page it parses in 3 s): a parse gets 60 s plus this
+# many seconds a page, plus 300 s when it starts the worker (imports, model loading, and the model
+# download on the very first PDF), then the worker is killed and the first stage's result served. Far
+# above real times: warm, the densest page seen took 14-19 s, 47 math-heavy pages ~85 s. 0 = no watchdog.
+PDF_MINERU_WATCHDOG = max(0.0, float(os.environ.get("PDF_MINERU_WATCHDOG", "10")))
 # Apple Silicon defaults to the standard tier with the native MLX VLM (formulas/tables + better
 # layout); other platforms keep the small basic models.
 PDF_MINERU_TIER = os.environ.get(
