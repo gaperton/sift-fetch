@@ -168,10 +168,12 @@ def cmd_score(args):
         sys.exit(out[-3000:])
     summary, cand = {}, None
     for line in out.splitlines():
-        m = re.match(r"^(\S+)\s+: Average Score: ([\d.]+)%", line)
+        # A candidate the scorer could not score ("Average Score: FAILED") still starts a new block:
+        # without this its per-file zeros overwrote the candidate printed before it.
+        m = re.match(r"^(\S+)\s+: Average Score: (?:([\d.]+)%|FAILED)", line)
         if m:
             cand = m.group(1)
-            summary[cand] = {"overall": float(m.group(2))}
+            summary[cand] = {"overall": float(m.group(2)) if m.group(2) else float("nan")}
             continue
         m = re.match(r"^\s+(\w+)\.jsonl\s+: ([\d.]+)%", line)
         if m and cand:

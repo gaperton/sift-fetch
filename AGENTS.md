@@ -29,19 +29,23 @@ sift-fetch turns web pages and PDFs into main-content Markdown for LLMs. One cod
 | `src/sift_fetch/mineru_worker.py` | MinerU in a long-lived worker process (warm models, idle exit, watchdog that kills a hung parse) |
 | `src/sift_fetch/server.py`, `config.py`, `ssrf.py` | FastAPI app, settings (environment variables), SSRF guard |
 | `hermes_plugin/` | the web_extract provider, the managed server (setup, start, idle stop), `hermes sift-fetch` CLI |
-| `tests/` | unit tests, no models, < 1 s |
+| `tests/` | unit tests, no models or network, a few seconds |
 | `bench/` | full-pipeline benchmark on 1,098 pages with references (`eval.py`); PDFs on olmOCR-bench (`pdf_eval.py`) |
 
 ## Commands
 
 ```sh
 uv sync --extra gpu [--extra pdf]                      # dev environment (pdf = MinerU, large)
-uv run --extra gpu --group test pytest                 # unit tests
+uv run playwright install --no-shell chromium          # once, for the browser path (--with-deps needs sudo on Linux)
+uv run --extra gpu --group test pytest                 # unit tests (add a test path or -k to focus)
 python bench/data/fetch.py                             # once: datasets (~180 MB, hash-checked, git-ignored)
+python bench/pdf_eval.py prepare                       # once: olmOCR-bench PDFs (~60 MB, git-ignored)
+python bench/pdf_eval.py setup-scorer                  # once: official scorer + Chromium in bench/.olmocr-venv
 uv run --extra gpu python bench/eval.py against HEAD   # your tree vs the last commit, every page
 uv run --extra gpu python bench/eval.py check          # exit 1 below bench/baseline.json
 uv run --extra gpu python bench/tables.py              # where tables get lost, by stage
-uv run --extra gpu --extra pdf python bench/pdf_eval.py run && python bench/pdf_eval.py score   # PDFs (see bench/README.md)
+uv run --extra gpu --extra pdf python bench/pdf_eval.py run [--candidates auto,inspector,mineru]
+python bench/pdf_eval.py score                         # or `check` against bench/pdf_baseline.json
 hermes plugins validate .                              # what the Hermes catalog CI runs
 ```
 
@@ -49,7 +53,7 @@ hermes plugins validate .                              # what the Hermes catalog
 `bench/.olmocr-venv` and the datasets fail its security scan locally. Run it on a clean copy
 (`git ls-files -co --exclude-standard`, or a fresh clone), as the catalog CI does.
 
-Keep the `--extra` flags the same between `uv` commands, or `uv` re-syncs the environment.
+Keep the `--extra`/`--group` flags the same between `uv` commands, or `uv` re-syncs the environment.
 
 ## Changing extraction behaviour
 
@@ -61,6 +65,9 @@ and were wrong on the next thousand. The rule:
 3. `bench/eval.py against HEAD`. Read the pages that got worse, not only the averages.
 4. Decide with the reference conventions in mind (below), then `bench/eval.py run` +
    `bench/eval.py baseline` and commit `bench/baseline.json` with the change.
+
+Iterate cheaply with `bench/eval.py run --datasets snap,wcxb,wmb --limit N`; `bench/eval.py compare
+A.jsonl B.jsonl --show PAGE_ID` prints one page's Markdown diff.
 
 Reference conventions differ, and that is part of reading results:
 
@@ -130,13 +137,13 @@ repository (`hermes plugins validate .` checks most of them):
   prompts that would hang unattended runs (the sidecar fails fast with a message instead).
 - **Disclose** in README.md what runs and downloads on the user's machine and under which licenses
   (`orange-small` is CC BY-NC; MinerU has extra terms).
-- Changing `pyproject.toml` or `uv.lock` makes every installed plugin re-run its setup
-  (`sidecar.Settings.fingerprint`).
+- Changing `pyproject.toml`, `uv.lock`, or a plugin setting that changes `server_env()` makes
+  every installed plugin re-run its setup (`sidecar.Settings.fingerprint`).
 
 ## Conventions
 
 - Comments and docstrings explain *why* (often with the page or number that motivated a rule),
   not what the next line does.
 - Constants that were tuned carry the measurement that set them.
-- Benchmark results (`bench/results/`) and datasets (`bench/data/wcxb`, `wmb`, `snapshots`) are
-  git-ignored; only `bench/baseline.json` is committed.
+- Benchmark results (`bench/results/`) and datasets (`bench/data/wcxb`, `wmb`, `snapshots`,
+  `olmocr`) are git-ignored; only `bench/baseline.json` and `bench/pdf_baseline.json` are committed.
