@@ -1,6 +1,7 @@
 import pytest
 
-from sift_fetch.pdf import PdfRuntime, extract as pdf
+from sift_fetch.pdf import extract as pdf
+from sift_fetch.pdf.runtime import PdfRuntime
 
 
 def test_base64_markdown_image_is_removed():
@@ -277,9 +278,9 @@ def test_mineru_watchdog_scales_with_pages(monkeypatch):
     monkeypatch.setattr(pdf, "PDF_MAX_PAGES", 0)
     monkeypatch.setattr(pdf, "PDF_MINERU_MAX_PAGES", 50)
     monkeypatch.setattr(pdf, "PDF_MINERU_WATCHDOG", 10.0)
-    runtime = PdfRuntime(worker=Fake())
-    runtime.mineru(b"%PDF", pages=10)
-    runtime.mineru(b"%PDF")  # page count unknown: counts as the 50-page cap
+    worker = Fake()
+    pdf._mineru_extract(b"%PDF", pages=10, worker=worker)
+    pdf._mineru_extract(b"%PDF", worker=worker)  # page count unknown: counts as the 50-page cap
     monkeypatch.setattr(pdf, "PDF_MINERU_WATCHDOG", 0.0)
-    runtime.mineru(b"%PDF", pages=10)
+    pdf._mineru_extract(b"%PDF", pages=10, worker=worker)
     assert seen == [160.0, 560.0, None]

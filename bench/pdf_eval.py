@@ -104,7 +104,9 @@ def cmd_run(args):
         with open(out, "w", encoding="utf-8") as f:
             f.write(md or "")
 
-    real_mineru = runtime.mineru
+    def real_mineru(data: bytes, ocr_mode: str | None = None, pages: int | None = None) -> tuple[str, dict[str, Any]]:
+        return pdf._mineru_extract(data, ocr_mode=ocr_mode, pages=pages, worker=runtime.worker)
+
     for i, rel in enumerate(files):
         data = open(os.path.join(root, rel), "rb").read()
         cache: dict[str, Any] = {}
@@ -134,21 +136,22 @@ def cmd_run(args):
             seconds["mineru"] += time.monotonic() - t
             write("mineru", rel, "" if isinstance(cache[mode], Exception) else cache[mode][0])
         if "auto" in wanted:
-            def mineru(data, ocr_mode=None, pages=None) -> tuple[str, dict[str, Any]]:
+            def mineru(data, ocr_mode=None, pages=None, *, worker=None) -> tuple[str, dict[str, Any]]:
                 hit = cache.get(ocr_mode or pdf.PDF_MINERU_OCR_MODE)
                 if hit is None:
                     return real_mineru(data, ocr_mode=ocr_mode, pages=pages)
                 if isinstance(hit, Exception):
                     raise hit
                 return hit
-            runtime.mineru = cast(Any, mineru)
+            saved_mineru = pdf._mineru_extract
+            pdf._mineru_extract = cast(Any, mineru)
             saved_engine = pdf.PDF_ENGINE
             pdf.PDF_ENGINE = "auto"
             t = time.monotonic()
             try:
                 md, method, meta = runtime.extract_pdf(data, rel)
             finally:
-                runtime.mineru = real_mineru
+                pdf._mineru_extract = saved_mineru
                 pdf.PDF_ENGINE = saved_engine
             seconds["auto"] += time.monotonic() - t  # MinerU time only when not reused from the cache
             write("auto", rel, md)

@@ -16,20 +16,6 @@ class PdfRuntime:
         """Stop the MinerU worker (service shutdown); the next PDF that needs it starts a new one."""
         self.worker.stop()
 
-    def inspect(self, data: bytes, ocr: bool = False) -> tuple[str, dict[str, object]]:
-        return pdf_extract._inspector_extract(data, ocr=ocr)
-
-    def text_layer(self, data: bytes) -> str:
-        return pdf_extract._text_layer(data)
-
-    def mineru(
-        self,
-        data: bytes,
-        ocr_mode: str | None = None,
-        pages: int | None = None,
-    ) -> tuple[str, dict[str, object]]:
-        return pdf_extract._mineru_extract(data, ocr_mode=ocr_mode, pages=pages, worker=self.worker)
-
     def extract_pdf(
         self,
         data: bytes,
@@ -48,17 +34,17 @@ class PdfRuntime:
         meta: dict[str, Any]
         try:
             try:
-                md, meta = self.inspect(data, ocr=pdf_extract.PDF_INSPECTOR_OCR)
+                md, meta = pdf_extract._inspector_extract(data, ocr=pdf_extract.PDF_INSPECTOR_OCR)
             except Exception as e:
                 if not pdf_extract.PDF_INSPECTOR_OCR:
                     raise
                 log.warning("pdf-inspector OCR failed on %s (%r); using native extraction", url, e)
-                md, meta = self.inspect(data, ocr=False)
+                md, meta = pdf_extract._inspector_extract(data, ocr=False)
                 method = "pdf-inspector"
         except Exception as e:
             log.warning("pdf-inspector Markdown failed on %s (%r); using the text layer", url, e)
             md, meta = "", cast(dict[str, Any], {"pdf_engine": "pdf-inspector"})
-        text = self.text_layer(data)
+        text = pdf_extract._text_layer(data)
         if pdf_extract._text_lost(md, text):
             meta["text_lost"] = True
         if not md.strip() and not text:
@@ -82,7 +68,8 @@ class PdfRuntime:
             ocr_mode = ("auto" if reason == "ocr" and pdf_extract.PDF_MINERU_OCR_MODE == "txt"
                         else pdf_extract.PDF_MINERU_OCR_MODE)
             try:
-                mineru_md, mineru_meta = self.mineru(data, ocr_mode=ocr_mode, pages=pages or None)
+                mineru_md, mineru_meta = pdf_extract._mineru_extract(
+                    data, ocr_mode=ocr_mode, pages=pages or None, worker=self.worker)
                 if mineru_md.strip():
                     merged = {**meta, **mineru_meta}
                     merged["pdf_first_stage"] = method

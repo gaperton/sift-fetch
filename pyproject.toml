@@ -53,7 +53,7 @@ packages = ["src/sift_fetch"]
 override-dependencies = ["transformers>=5,<6", "selectolax>=0.4,<1"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "src/sift_fetch/html/tests"]
+testpaths = ["src/sift_fetch/html/tests", "src/sift_fetch/pdf/tests"]
 
 [tool.ty.environment]
 extra-paths = ["bench", "bench/data"]
