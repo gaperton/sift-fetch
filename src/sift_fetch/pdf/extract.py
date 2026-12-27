@@ -19,8 +19,8 @@ import importlib.util
 import re
 import time
 
-from .config import (PDF_ENGINE, PDF_INSPECTOR_OCR, PDF_MAX_PAGES, PDF_MINERU_IDLE, PDF_MINERU_MAX_PAGES,
-                     PDF_MINERU_OCR_MODE, PDF_MINERU_TIER, PDF_MINERU_VLM, PDF_MINERU_WATCHDOG, log)
+from ..config import (PDF_ENGINE, PDF_INSPECTOR_OCR, PDF_MAX_PAGES, PDF_MINERU_IDLE, PDF_MINERU_MAX_PAGES,
+                      PDF_MINERU_OCR_MODE, PDF_MINERU_TIER, PDF_MINERU_VLM, PDF_MINERU_WATCHDOG, log)
 from .mineru_worker import Worker
 
 WATCHDOG_BASE = 60.0    # s per parse, on top of PDF_MINERU_WATCHDOG a page

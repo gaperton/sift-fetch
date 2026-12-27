@@ -1,6 +1,6 @@
 import pytest
 
-from sift_fetch import pdf
+from sift_fetch.pdf import extract as pdf
 
 
 def test_base64_markdown_image_is_removed():

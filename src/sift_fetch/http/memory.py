@@ -20,7 +20,7 @@ import os
 import time
 from urllib.parse import urlsplit
 
-from .config import DOMAIN_MEMORY, DOMAIN_MEMORY_FILE, DOMAIN_TTL, log
+from ..config import DOMAIN_MEMORY, DOMAIN_MEMORY_FILE, DOMAIN_TTL, log
 
 KEEP = 3            # outcomes kept per host
 MAX_HOSTS = 50000   # oldest hosts dropped beyond this

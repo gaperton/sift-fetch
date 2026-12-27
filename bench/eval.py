@@ -59,7 +59,7 @@ def run(out_path, datasets, limit, src=None):
     warnings.filterwarnings("ignore")
     import logging
     logging.disable(logging.WARNING)
-    from sift_fetch import extract, models
+    from sift_fetch.html import extract, models
 
     print(f"  sift_fetch from {os.path.relpath(os.path.dirname(extract.__file__), ROOT)}", flush=True)
     models.load()

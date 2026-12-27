@@ -63,8 +63,8 @@ def main():
     warnings.filterwarnings("ignore")
     import logging
     logging.disable(logging.WARNING)
-    from sift_fetch import extract as ex
-    from sift_fetch import models
+    from sift_fetch.html import extract as ex
+    from sift_fetch.html import models
 
     gt = ground_truth("wmb")
     models.load()

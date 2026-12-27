@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pdf_inspector
 
-from sift_fetch.pdf import strip_base64_images
+from sift_fetch.pdf.extract import strip_base64_images
 
 
 def markdown_of(mode, result):

@@ -6,7 +6,7 @@ the service. It is a separate process, not a thread in the service: a MinerU cra
 Runtime, torch) cannot take the HTML path down, a hung parse can be killed, and MinerU's global
 settings (logging, torch threads, the MPS device) stay out of htmlsift's and Pulpie's process.
 
-It is started with ``python -m sift_fetch.mineru_worker``, not with multiprocessing's spawn. Spawn
+It is started with ``python -m sift_fetch.pdf.mineru_worker``, not with multiprocessing's spawn. Spawn
 re-imports the parent's main module (``sift_fetch.server``: torch, FastAPI, Playwright) in the
 worker, and again in every page render worker MinerU spawns itself.
 
@@ -29,7 +29,7 @@ import threading
 import time
 
 _HEADER = struct.Struct(">Q")
-_CMD = [sys.executable, "-m", "sift_fetch.mineru_worker"]
+_CMD = [sys.executable, "-m", "sift_fetch.pdf.mineru_worker"]
 
 
 class MinerUTimeout(TimeoutError):
@@ -131,7 +131,7 @@ class Worker:
     def _start(self):
         env = dict(os.environ)
         # The same sift_fetch as the service, also when it runs from a source tree (bench scripts).
-        src = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        src = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         env["PYTHONPATH"] = os.pathsep.join(p for p in (src, env.get("PYTHONPATH")) if p)
         kw = {"start_new_session": True} if os.name == "posix" else {}
         self._proc = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,

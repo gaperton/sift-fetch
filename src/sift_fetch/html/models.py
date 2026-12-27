@@ -17,7 +17,7 @@ import threading
 import time
 
 from . import restore
-from .config import (FALLBACK, HTMLSIFT_DEVICE, HTMLSIFT_MODE, PULPIE_DEVICE, PULPIE_MODEL,
+from ..config import (FALLBACK, HTMLSIFT_DEVICE, HTMLSIFT_MODE, PULPIE_DEVICE, PULPIE_MODEL,
                      PULPIE_MPS_FP16, log)
 
 

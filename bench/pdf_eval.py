@@ -85,7 +85,7 @@ def cmd_setup_scorer(args):
 
 def cmd_run(args):
     sys.path.insert(0, os.path.join(ROOT, "src"))
-    from sift_fetch import pdf
+    from sift_fetch.pdf import extract as pdf
 
     wanted = args.candidates.split(",")
     root = os.path.join(DATA, "pdfs")

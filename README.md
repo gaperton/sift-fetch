@@ -124,7 +124,7 @@ uv run sift-fetch                     # listens on 127.0.0.1:11237
 Model weights download from Hugging Face on the first start.
 
 Pulpie's own package metadata pins `transformers<5` and an old `selectolax`; `pyproject.toml`
-overrides both (see the comment there), and `sift_fetch/models.py` restores the one transformers 4
+overrides both (see the comment there), and `sift_fetch/html/models.py` restores the one transformers 4
 function Pulpie's model code needs. Output is identical to transformers 4.
 
 **Licenses**: htmlsift code and weights are Apache-2.0. Pulpie's code is Apache-2.0, but the

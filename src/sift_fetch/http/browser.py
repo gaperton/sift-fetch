@@ -1,17 +1,24 @@
-"""Browser path: render the page in Chromium (Playwright) and extract from the live DOM."""
+"""Playwright browser fetching: render the page in Chromium and return its DOM snapshot or raw download.
+
+Everything Playwright-specific is encapsulated here: browser/driver lifecycle, navigation, waiting,
+challenge handling, overlay cleanup, and lifecycle helpers used by the server. Extraction and
+fetch-method selection live outside (html/ and pipeline.py).
+"""
 import asyncio
+import subprocess
+import sys
 import time
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 from playwright.async_api import Error as PWError
 from playwright.async_api import TimeoutError as PWTimeout
 from playwright.async_api import async_playwright
 
-from .config import (CHALLENGE_WAIT, CLEANUP, CONCURRENCY, FIRST_SETTLE, IDLE_WAIT, LOCALE, MIN_CHARS,
-                     NAV_TIMEOUT, RICH_CHARS, SETTLE_MAX, FetchError, log)
-from .extract import extract, from_raw
-from .heuristics import CHALLENGE_TEXT, CHALLENGE_TITLES, HARD_BLOCK_HTML, HARD_BLOCK_TEXT
-from .httpfetch import fetch_raw
+from ..config import (CHALLENGE_WAIT, CLEANUP, CONCURRENCY, FIRST_SETTLE, IDLE_WAIT, LOCALE, NAV_TIMEOUT,
+                      RICH_CHARS, SETTLE_MAX, FetchError, log)
+from .heuristics import hard_block_marker, is_challenge_text
+from .fetch import fetch_raw
 from .ssrf import host_allowed, host_problem
 
 BLOCKED_TYPES = {"image", "media", "font"}
@@ -144,6 +151,58 @@ class BrowserManager:
 bm = BrowserManager()
 sem = asyncio.Semaphore(CONCURRENCY)  # pages rendered in parallel
 
+WATCHDOG_EVERY = 30  # s
+
+
+class Page(NamedTuple):
+    """Fetched content: rendered DOM snapshots, or a raw non-HTML download."""
+    final_url: str
+    status: int = 0
+    html: str | None = None
+    text: str = ""
+    cleaned_html: str | None = None
+    cleaned_text: str = ""
+    download: tuple[str, str, bytes] | None = None
+
+
+# ---------------------------------------------------------------- lifecycle helpers
+async def start():
+    await bm.start()
+
+
+async def stop():
+    await bm.stop()
+
+
+def user_agent():
+    return bm.ua
+
+
+async def check():
+    """Probe the browser, relaunching it if needed; returns whether it is healthy."""
+    if not await bm.probe():
+        try:
+            await asyncio.wait_for(bm.get(), 20)
+        except Exception as e:
+            log.warning("browser recovery failed: %r", e)
+    return bm.healthy()
+
+
+async def watchdog():
+    """Relaunch the browser when it (or the Playwright driver) has died, before a request finds out."""
+    while True:
+        await asyncio.sleep(WATCHDOG_EVERY)
+        await check()
+
+
+async def prefetch():
+    """Download Chromium and launch it once, failing before a request if system libraries are missing."""
+    await asyncio.to_thread(subprocess.run,
+                            [sys.executable, "-m", "playwright", "install", "--no-shell", "chromium"],
+                            check=True)
+    await bm.start()
+    await bm.stop()
+
 
 async def route_handler(route, request):
     if request.resource_type in BLOCKED_TYPES:
@@ -173,7 +232,7 @@ async def is_challenge(page):
     head = await safe_eval(page, CHALLENGE_JS)
     if head is None:  # navigating, most likely away from the challenge
         return True
-    return any(t in head for t in CHALLENGE_TITLES + CHALLENGE_TEXT)
+    return is_challenge_text(head)
 
 
 async def wait_challenge(page, deadline):
@@ -198,12 +257,9 @@ async def hard_block(page, antibot_status):
     text_len, head, html = probe
     if not antibot_status and text_len >= 1000:  # a real page that merely embeds a captcha widget
         return None
-    for m in HARD_BLOCK_TEXT:
-        if m in head:
-            return m
-    for m in HARD_BLOCK_HTML:
-        if m in html:
-            return m
+    marker = hard_block_marker(head, html)
+    if marker:
+        return marker
     if antibot_status and text_len < 200:
         return "empty page"
     return None
@@ -253,7 +309,7 @@ def _browser_gone(e):
 
 
 async def render(url):
-    """Browser path with the concurrency limit. Returns (final_url, markdown, method, meta).
+    """Browser path with the concurrency limit. Returns a Page (DOM snapshot or raw download).
     If the browser or its driver turns out to be dead, restart it and retry once."""
     async with sem:
         try:
@@ -284,12 +340,12 @@ async def _render(url):
             msg = str(e)
             if "Download is starting" in msg or "net::ERR_ABORTED" in msg:
                 final, ctype, body = await fetch_raw(url, ua=bm.ua)  # PDFs and other files
-                return (final, *await asyncio.to_thread(from_raw, final, ctype, body))
+                return Page(final, download=(final, ctype, body))
             raise FetchError(msg.splitlines()[0])
         ctype = ((await resp.header_value("content-type")) or "").lower() if resp else ""
         if ctype and "html" not in ctype:
             final, ctype, body = await fetch_raw(url, ua=bm.ua)
-            return (final, *await asyncio.to_thread(from_raw, final, ctype, body))
+            return Page(final, download=(final, ctype, body))
         status = resp.status if resp else 0
         if status >= 400 and status not in ANTIBOT_STATUSES:
             raise FetchError(f"HTTP {status}", status)
@@ -317,23 +373,9 @@ async def _render(url):
         if not await host_allowed(urlsplit(final).hostname):  # redirect into the LAN
             raise FetchError("blocked: redirected to private address")
         html, text = await snapshot(page)
+        cleaned_html = cleaned_text = None
         if CLEANUP and await safe_eval(page, CLEANUP_JS):  # cookie/consent banners, modals
-            # One extraction, from the cleaned page. Only when the cleanup removed a lot of text
-            # compared to what was extracted (a "modal"/"paywall" wrapper around the article?)
-            # extract the original too and keep the cleaned version unless it lost real content.
-            c_html, c_text = await snapshot(page)
-            md, method, meta = await asyncio.to_thread(extract, c_html, final, c_text)
-            removed = len(text) - len(c_text)
-            if removed > 0.5 * len(md):
-                o_md, o_method, o_meta = await asyncio.to_thread(extract, html, final, text)
-                if len(md) < 0.5 * len(o_md):
-                    log.info("%s: overlay cleanup dropped content (%d -> %d), using original",
-                             url, len(o_md), len(md))
-                    md, method, meta = o_md, o_method, o_meta
-        else:
-            md, method, meta = await asyncio.to_thread(extract, html, final, text)
-        if resp and resp.status >= 400 and len(md) < MIN_CHARS:
-            raise FetchError(f"HTTP {resp.status}")
-        return final, md, method, meta
+            cleaned_html, cleaned_text = await snapshot(page)
+        return Page(final, status, html, text, cleaned_html, cleaned_text or "")
     finally:
         await ctx.close()

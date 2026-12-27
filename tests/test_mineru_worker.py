@@ -4,14 +4,14 @@ import time
 
 import pytest
 
-from sift_fetch.mineru_worker import MinerUTimeout, Worker
+from sift_fetch.pdf.mineru_worker import MinerUTimeout, Worker
 
 # Speaks the worker protocol: b"crash" exits mid-job, b"fail" is a MinerU error, b"print" writes to
 # stdout the way MinerU's libraries do, b"hang" never answers, b"slow" takes 0.6 s; anything else is
 # echoed back as the Markdown.
 FAKE = """
 import os, sys, time
-from sift_fetch.mineru_worker import _recv, _send
+from sift_fetch.pdf.mineru_worker import _recv, _send
 replies = os.fdopen(os.dup(1), "wb")
 os.dup2(2, 1)
 while True:

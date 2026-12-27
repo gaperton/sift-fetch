@@ -3,7 +3,7 @@ import asyncio
 import ipaddress
 import time
 
-from .config import ALLOW_PRIVATE
+from ..config import ALLOW_PRIVATE
 
 _dns_cache: dict[str, tuple[str | None, float]] = {}
 

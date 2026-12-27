@@ -3,7 +3,6 @@
 weights and Chromium, then exits."""
 import asyncio
 import hmac
-import subprocess
 import sys
 import time
 from contextlib import asynccontextmanager
@@ -11,14 +10,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from . import httpfetch, models, pdf
-from .browser import bm
 from .config import ALLOW_PRIVATE, API_KEY, CONCURRENCY, HOST, IDLE_EXIT, MAX_URLS, PORT, log
-from .memory import memory
+from .html import models
+from .http import browser
+from .http.fetch import aclose
+from .http.memory import memory
+from .pdf.extract import stop_mineru
 from .pipeline import to_document
 
 
-WATCHDOG_EVERY = 30  # s
 _server = None  # the uvicorn.Server, for the idle exit
 _activity = {"last": time.monotonic(), "busy": 0}  # requests other than /health
 
@@ -34,27 +34,11 @@ async def idle_exit():
             return
 
 
-async def watchdog():
-    """Relaunch the browser when it (or the Playwright driver) has died, before a request finds out."""
-    while True:
-        await asyncio.sleep(WATCHDOG_EVERY)
-        await check_browser()
-
-
-async def check_browser():
-    if not await bm.probe():
-        try:
-            await asyncio.wait_for(bm.get(), 20)
-        except Exception as e:
-            log.warning("browser recovery failed: %r", e)
-    return bm.healthy()
-
-
 @asynccontextmanager
 async def lifespan(_app):
     await asyncio.to_thread(models.load)
-    await bm.start()
-    tasks = [asyncio.create_task(watchdog())]
+    await browser.start()
+    tasks = [asyncio.create_task(browser.watchdog())]
     if IDLE_EXIT > 0 and _server is not None:
         _activity["last"] = time.monotonic()
         tasks.append(asyncio.create_task(idle_exit()))
@@ -65,9 +49,9 @@ async def lifespan(_app):
     for task in tasks:
         task.cancel()
     memory.save()
-    await httpfetch.aclose()
-    await bm.stop()
-    pdf.stop_mineru()
+    await aclose()
+    await browser.stop()
+    stop_mineru()
 
 
 app = FastAPI(title="sift-fetch", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -98,7 +82,7 @@ def clean_urls(urls):
 
 @app.get("/health")
 async def health():
-    ok = await check_browser()
+    ok = await browser.check()
     return JSONResponse({"status": "ok" if ok else "degraded", **models.info()}, status_code=200 if ok else 503)
 
 
@@ -137,13 +121,7 @@ def prefetch():
     (Hugging Face cache) and Playwright's Chromium. Then launch the browser once, which fails on a
     Linux host without Chromium's system libraries."""
     models.load()
-    subprocess.run([sys.executable, "-m", "playwright", "install", "--no-shell", "chromium"], check=True)
-
-    async def browser_check():
-        await bm.start()
-        await bm.stop()
-
-    asyncio.run(browser_check())
+    asyncio.run(browser.prefetch())
     log.info("prefetch done: models %s, browser ok", models.info())
 
 

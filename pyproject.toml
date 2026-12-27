@@ -7,7 +7,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 # Upper bounds on everything (Hermes plugin catalog policy). htmlsift and pulpie are bounded to the
-# release line whose internals sift_fetch.models relies on.
+# release line whose internals sift_fetch.html.models relies on.
 dependencies = [
     "playwright>=1.65,<2",
     "httpx>=0.28,<0.31",
@@ -48,7 +48,7 @@ build-backend = "hatchling.build"
 packages = ["src/sift_fetch"]
 
 [tool.uv]
-# pulpie 0.0.2 pins transformers<5 (htmlsift base needs 5.x; sift_fetch.models restores the one RoPE
+# pulpie 0.0.2 pins transformers<5 (htmlsift base needs 5.x; sift_fetch.html.models restores the one RoPE
 # function Pulpie's model code needs, output unchanged) and uses selectolax's Modest backend, removed in 1.0.
 override-dependencies = ["transformers>=5,<6", "selectolax>=0.4,<1"]
 

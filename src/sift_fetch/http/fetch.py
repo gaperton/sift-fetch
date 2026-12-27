@@ -1,19 +1,17 @@
-"""Plain HTTP (httpx, in-process): the fast path and raw downloads (PDFs and other files).
+"""Plain HTTP fetching (httpx, in-process): raw downloads for the HTML and PDF paths.
 
 No Playwright involved, so these keep working even if the browser or its driver is down.
 One shared client gives connection reuse across URLs; cookies never leak between fetches
 (the shared jar refuses all cookies, each fetch keeps its own jar across its redirects).
+Decoding and extraction are outside this module (content.py / html/ / pdf/).
 """
 import asyncio
-from typing import NamedTuple
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from .config import FAST_TIMEOUT, LOCALE, MAX_RAW_BYTES, NAV_TIMEOUT, FetchError
-from .extract import decode, extract, from_raw, html_text, is_html
-from .heuristics import needs_browser, prose_len
+from ..config import LOCALE, MAX_RAW_BYTES, NAV_TIMEOUT, FetchError
 from .ssrf import host_problem
 
 DEFAULT_UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -86,33 +84,3 @@ async def _fetch(url, timeout, ua):
             await resp.aclose()
     raise FetchError("too many redirects")
 
-
-class Fast(NamedTuple):
-    result: tuple | None    # (final, md, method, meta) when good enough
-    why: str | None         # else: why the browser should try
-    fallback: tuple | None  # the static result to serve if the browser fails too
-    http_failed: bool = False  # the request itself failed (403/429/5xx/timeout/network)
-    html: bool = True       # False: PDF, JSON, plain text
-
-
-async def fast_fetch(url, ua=None):
-    """Plain HTTP + extraction -> Fast. fallback is None when there is nothing worth serving (e.g. an
-    anti-bot page). Definitive failures (private address, DNS, 404/410, too large, unsupported type)
-    raise."""
-    try:
-        final, ctype, body = await fetch_raw(url, FAST_TIMEOUT, ua)
-    except FetchError as e:
-        if e.status in (404, 410) or str(e).startswith(("blocked", "dns", "too ")):
-            raise
-        return Fast(None, str(e), None, http_failed=True)  # let the browser try
-    text = decode(ctype, body)
-    if not is_html(ctype, text):
-        result = await asyncio.to_thread(from_raw, final, ctype, body)  # PDF/MinerU is blocking
-        return Fast((final, *result), None, None, html=False)  # PDF, JSON, text
-    full = html_text(text)
-    md, method, meta = await asyncio.to_thread(extract, text, final, full)
-    why = needs_browser(text, md, full)
-    if not why:
-        return Fast((final, md, method, meta), None, None)
-    fallback = (final, md, method, meta) if why != "anti-bot page" and prose_len(md) >= 200 else None
-    return Fast(None, why, fallback)

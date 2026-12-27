@@ -14,9 +14,8 @@ import lxml.etree
 import lxml.html
 
 from . import models
-from .pdf import extract_pdf
 from .tables import is_layout_table, table_rows
-from .config import MIN_CHARS, FetchError, log
+from ..config import MIN_CHARS, log
 
 BLOCK_TAGS = {"p", "div", "li", "tr", "br", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article",
               "header", "footer", "main", "aside", "nav", "table", "ul", "ol", "pre", "blockquote",
@@ -638,28 +637,3 @@ def page_meta(html):
         meta["language"] = lang.strip()
     return meta
 
-
-def decode(ctype, body):
-    charset = "utf-8"
-    if "charset=" in ctype:
-        charset = ctype.split("charset=")[-1].split(";")[0].strip().strip('"') or "utf-8"
-    try:
-        return body.decode(charset, "replace")
-    except LookupError:
-        return body.decode("utf-8", "replace")
-
-
-def is_html(ctype, text):
-    return "html" in ctype or (("xml" in ctype or not ctype) and "<html" in text[:2000].lower())
-
-
-def from_raw(url, ctype, body):
-    """Raw HTTP body -> (markdown, method, meta) by content type."""
-    if "pdf" in ctype or b"%PDF-" in body[:1024]:
-        return extract_pdf(body, url)
-    text = decode(ctype, body)
-    if is_html(ctype, text):
-        return extract(text, url, html_text(text))
-    if ctype.startswith("text/") or "json" in ctype or "xml" in ctype:
-        return text.strip(), "raw", {}
-    raise FetchError(f"unsupported content-type: {ctype or 'unknown'}")

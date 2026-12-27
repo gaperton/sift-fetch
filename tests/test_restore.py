@@ -1,7 +1,7 @@
 """restore.py: cells and rows the model pruned out of a data table it kept."""
 import lxml.html
 
-from sift_fetch import restore
+from sift_fetch.html import restore
 
 
 def pruned(html, drop):

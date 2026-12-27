@@ -18,16 +18,14 @@ sift-fetch turns web pages and PDFs into main-content Markdown for LLMs. One cod
 | Path | What |
 |---|---|
 | `src/sift_fetch/pipeline.py` | per URL: SSRF check, plain HTTP first, browser when needed, domain memory |
-| `src/sift_fetch/httpfetch.py`, `browser.py` | the two fetchers (httpx; Playwright Chromium) |
-| `src/sift_fetch/heuristics.py` | is the plain-HTTP result usable, or does the page need the browser |
-| `src/sift_fetch/memory.py` | per-host memory of whether the browser helped |
-| `src/sift_fetch/models.py` | htmlsift and Pulpie: loading, device choice (CUDA / MPS / CPU), Pulpie's loader and pinned revisions |
-| `src/sift_fetch/extract.py` | model routing (`found_nothing`, `FALLBACK_*`), `tidy_main_html`, Markdown conversion, page metadata |
-| `src/sift_fetch/restore.py` | cells/rows htmlsift pruned out of a data table it kept come back |
-| `src/sift_fetch/tables.py` | layout vs data table rules, shared by extract.py and restore.py |
-| `src/sift_fetch/pdf.py` | PDF: pdf-inspector, its text layer as a check, then MinerU (`PDF_ENGINE=auto` routing, 50-page cap) |
-| `src/sift_fetch/mineru_worker.py` | MinerU in a long-lived worker process (warm models, idle exit, watchdog that kills a hung parse) |
-| `src/sift_fetch/server.py`, `config.py`, `ssrf.py` | FastAPI app, settings (environment variables), SSRF guard |
+| `src/sift_fetch/content.py` | raw body dispatch by content type (HTML, PDF, text/JSON/XML) |
+| `src/sift_fetch/http/` | HTTP mechanics: `fetch.py` (httpx), `browser.py` (Playwright Chromium), `content.py` (decode/sniff), `heuristics.py`, `antibot.py`, `memory.py`, `ssrf.py` |
+| `src/sift_fetch/html/models.py` | htmlsift and Pulpie: loading, device choice (CUDA / MPS / CPU), Pulpie's loader and pinned revisions |
+| `src/sift_fetch/html/extract.py` | model routing (`found_nothing`, `FALLBACK_*`), `tidy_main_html`, Markdown conversion, page metadata |
+| `src/sift_fetch/html/restore.py` | cells/rows htmlsift pruned out of a data table it kept come back |
+| `src/sift_fetch/html/tables.py` | layout vs data table rules, shared by extract.py and restore.py |
+| `src/sift_fetch/pdf/` | Markdown extraction from PDFs: `extract.py` (pdf-inspector, its text layer as a check, then MinerU with `PDF_ENGINE=auto` routing, 50-page cap), `mineru_worker.py` (long-lived worker process, warm models, idle exit, watchdog that kills a hung parse) |
+| `src/sift_fetch/server.py`, `config.py` | FastAPI app, settings (environment variables) |
 | `hermes_plugin/` | the web_extract provider, the managed server (setup, start, idle stop), `hermes sift-fetch` CLI |
 | `tests/` | unit tests, no models or network, a few seconds |
 | `bench/` | full-pipeline benchmark on 1,098 pages with references (`eval.py`); PDFs on olmOCR-bench (`pdf_eval.py`) |

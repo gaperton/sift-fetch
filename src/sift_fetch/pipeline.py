@@ -1,14 +1,82 @@
-"""The per-URL cascade and the Open WebUI document it produces."""
+"""The per-URL cascade and the Open WebUI document it produces.
+
+Choosing and switching fetch methods lives here, outside http/: plain HTTP first, Playwright when
+The browser-escalation heuristics or per-host memory ask for it. The fetch mechanics live in http/.
+"""
 import asyncio
 import time
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
-from .browser import bm, render
-from .config import FAST_PATH, MAX_CHARS, URL_TIMEOUT, FetchError, log
-from .heuristics import prose_len
-from .httpfetch import fast_fetch
-from .memory import browser_outcome, memory
-from .ssrf import host_problem
+from . import content
+from .config import FAST_PATH, FAST_TIMEOUT, MAX_CHARS, MIN_CHARS, URL_TIMEOUT, FetchError, log
+from .html import extract as html_extract
+from .http.heuristics import needs_browser, prose_len
+from .http import browser
+from .http.fetch import fetch_raw
+from .http.ssrf import host_problem
+from .http.memory import browser_outcome, memory
+
+
+class Fast(NamedTuple):
+    result: tuple | None    # (final, md, method, meta) when good enough
+    why: str | None         # else: why the browser should try
+    fallback: tuple | None  # the static result to serve if the browser fails too
+    http_failed: bool = False  # the request itself failed (403/429/5xx/timeout/network)
+    html: bool = True       # False: PDF, JSON, plain text
+
+
+async def fast_fetch(url, ua=None):
+    """Plain HTTP + extraction -> Fast. fallback is None when there is nothing worth serving (e.g. an
+    anti-bot page). Definitive failures (private address, DNS, 404/410, too large, unsupported type)
+    raise."""
+    try:
+        final, ctype, body = await fetch_raw(url, FAST_TIMEOUT, ua)
+    except FetchError as e:
+        if e.status in (404, 410) or str(e).startswith(("blocked", "dns", "too ")):
+            raise
+        return Fast(None, str(e), None, http_failed=True)  # let the browser try
+    text = content.decode(ctype, body)
+    if not content.is_html(ctype, text):
+        result = await asyncio.to_thread(content.from_raw, final, ctype, body)  # PDF/MinerU is blocking
+        return Fast((final, *result), None, None, html=False)  # PDF, JSON, text
+    full = html_extract.html_text(text)
+    md, method, meta = await asyncio.to_thread(html_extract.extract, text, final, full)
+    why = needs_browser(text, md, full)
+    if not why:
+        return Fast((final, md, method, meta), None, None)
+    fallback = (final, md, method, meta) if why != "anti-bot page" and prose_len(md) >= 200 else None
+    return Fast(None, why, fallback)
+
+
+async def extract_rendered(url, page):
+    """Extract a rendered Page, preferring the cleaned DOM only when cleanup lost little."""
+    if page.cleaned_html is not None:
+        md, method, meta = await asyncio.to_thread(
+            html_extract.extract, page.cleaned_html, page.final_url, page.cleaned_text)
+        removed = len(page.text) - len(page.cleaned_text)
+        if removed > 0.5 * len(md):
+            o_md, o_method, o_meta = await asyncio.to_thread(
+                html_extract.extract, page.html, page.final_url, page.text)
+            if len(md) < 0.5 * len(o_md):
+                log.info("%s: overlay cleanup dropped content (%d -> %d), using original",
+                         url, len(o_md), len(md))
+                md, method, meta = o_md, o_method, o_meta
+        return md, method, meta
+    return await asyncio.to_thread(html_extract.extract, page.html, page.final_url, page.text)
+
+
+async def render_page(url):
+    """Render in the browser and extract; raw downloads (PDFs) go through content dispatch."""
+    page = await browser.render(url)
+    if page.download is not None:
+        final, ctype, body = page.download
+        result = await asyncio.to_thread(content.from_raw, final, ctype, body)
+        return (final, *result)
+    md, method, meta = await extract_rendered(url, page)
+    if page.status >= 400 and len(md) < MIN_CHARS:
+        raise FetchError(f"HTTP {page.status}")
+    return page.final_url, md, method, meta
 
 
 async def fetch_page(url):
@@ -23,7 +91,7 @@ async def fetch_page(url):
     hint = memory.hint(url)
     fast, fallback = None, None
     if FAST_PATH and hint != "skip_http":
-        fast = await fast_fetch(url, bm.ua)
+        fast = await fast_fetch(url, browser.user_agent())
         if fast.result:
             if not (hint == "browser" and fast.html and prose_len(fast.result[1]) < 3000):
                 return (*fast.result, "http")
@@ -37,7 +105,7 @@ async def fetch_page(url):
     elif FAST_PATH:
         log.info("     %s :: browser (domain memory: plain HTTP keeps failing on this host)", url)
     try:
-        result = await asyncio.wait_for(render(url), URL_TIMEOUT - (time.monotonic() - t0))
+        result = await asyncio.wait_for(render_page(url), URL_TIMEOUT - (time.monotonic() - t0))
     except Exception as e:
         if fallback is None:
             raise
