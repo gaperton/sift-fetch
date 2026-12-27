@@ -1,5 +1,5 @@
 """Lifecycle owner for PDF extraction: owns the MinerU worker process and runs the PDF cascade."""
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from ..config import PDF_MINERU_IDLE, log
 from . import extract as pdf_extract
@@ -8,24 +8,33 @@ from .mineru_worker import Worker
 
 
 class PdfRuntime:
-    def __init__(self, worker=None):
-        self.worker: Worker = worker if worker is not None else Worker(
+    def __init__(self, worker: object | None = None) -> None:
+        self.worker: Worker = cast(Worker, worker) if worker is not None else Worker(
             idle=PDF_MINERU_IDLE, start_grace=WATCHDOG_START)
 
-    def close(self):
+    def close(self) -> None:
         """Stop the MinerU worker (service shutdown); the next PDF that needs it starts a new one."""
         self.worker.stop()
 
-    def inspect(self, data, ocr=False):
+    def inspect(self, data: bytes, ocr: bool = False) -> tuple[str, dict[str, object]]:
         return pdf_extract._inspector_extract(data, ocr=ocr)
 
-    def text_layer(self, data):
+    def text_layer(self, data: bytes) -> str:
         return pdf_extract._text_layer(data)
 
-    def mineru(self, data, ocr_mode=None, pages=None):
+    def mineru(
+        self,
+        data: bytes,
+        ocr_mode: str | None = None,
+        pages: int | None = None,
+    ) -> tuple[str, dict[str, object]]:
         return pdf_extract._mineru_extract(data, ocr_mode=ocr_mode, pages=pages, worker=self.worker)
 
-    def extract_pdf(self, data, url=""):
+    def extract_pdf(
+        self,
+        data: bytes,
+        url: str = "",
+    ) -> tuple[str, Literal["pdf-inspector", "pdf-inspector-ocr", "pdf-inspector-text", "mineru"], dict[str, object]]:
         """PDF bytes -> (markdown, method, metadata). pdf-inspector first; MinerU when the first stage
         sees a scan, lost text, formulas or a damaged table (PDF_ENGINE=auto). When MinerU is missing,
         fails or the document is longer than PDF_MINERU_MAX_PAGES, the first stage's Markdown is served, or
@@ -34,7 +43,8 @@ class PdfRuntime:
                   if pdf_extract.PDF_ENGINE in ("auto", "mineru", "inspector") else "auto")
         if not pdf_extract.HAS_INSPECTOR:
             raise RuntimeError("pdf-inspector is not installed")
-        method = "pdf-inspector-ocr" if pdf_extract.PDF_INSPECTOR_OCR else "pdf-inspector"
+        method: Literal["pdf-inspector", "pdf-inspector-ocr", "pdf-inspector-text", "mineru"] = (
+            "pdf-inspector-ocr" if pdf_extract.PDF_INSPECTOR_OCR else "pdf-inspector")
         meta: dict[str, Any]
         try:
             try:
@@ -56,7 +66,7 @@ class PdfRuntime:
 
         reason = ("forced" if engine == "mineru"
                   else pdf_extract._mineru_reason(md, meta))
-        pages = meta.get("page_count") or 0
+        pages = cast(int, meta.get("page_count") or 0)
         if pdf_extract.PDF_MAX_PAGES:
             pages = min(pages, pdf_extract.PDF_MAX_PAGES)  # MinerU parses only those
         if (engine == "auto" and pdf_extract.HAS_MINERU and reason and pdf_extract.PDF_MINERU_MAX_PAGES
@@ -86,7 +96,7 @@ class PdfRuntime:
                     if meta.get("needs_ocr"):
                         merged["first_stage_needs_ocr"] = True
                     merged["needs_ocr"] = False
-                    if pdf_extract.PDF_MAX_PAGES and (merged.get("page_count") or 0) > pdf_extract.PDF_MAX_PAGES:
+                    if pdf_extract.PDF_MAX_PAGES and cast(int, merged.get("page_count") or 0) > pdf_extract.PDF_MAX_PAGES:
                         merged["truncated_pages"] = True
                     return mineru_md, "mineru", {k: v for k, v in merged.items() if v is not None}
                 log.warning("mineru returned no text for %s; keeping %s", url, method)
@@ -97,6 +107,6 @@ class PdfRuntime:
 
         if meta.get("text_lost"):
             md, method = text, "pdf-inspector-text"
-        if pdf_extract.PDF_MAX_PAGES and (meta.get("page_count") or 0) > pdf_extract.PDF_MAX_PAGES:
+        if pdf_extract.PDF_MAX_PAGES and cast(int, meta.get("page_count") or 0) > pdf_extract.PDF_MAX_PAGES:
             meta["truncated_pages"] = True
         return md, method, meta

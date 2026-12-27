@@ -1,5 +1,6 @@
 """Lifecycle owner for the HTML extraction models and the extraction cascade."""
 import re
+from typing import Literal
 
 from ..config import FALLBACK, MIN_CHARS, log
 from .extract import (FALLBACK_MIN_GAIN, found_nothing, html_text, page_meta, run_model)
@@ -7,13 +8,13 @@ from .models import HtmlSift, Pulpie, _has
 
 
 class HtmlRuntime:
-    def __init__(self):
+    def __init__(self) -> None:
         self.htmlsift = HtmlSift()
         self.pulpie = Pulpie()
 
-    def load(self):
-        """Load the models (blocking: call it in a thread). Pulpie is optional: a failure there only
-        disables the fallback."""
+    def load(self) -> None:
+        """Load the HTML extraction models (blocking: call it in a thread). Pulpie is optional: a
+        failure there only disables the fallback."""
         self.htmlsift.load()
         if self.pulpie.available():
             try:
@@ -25,16 +26,21 @@ class HtmlRuntime:
             log.info("pulpie fallback off (FALLBACK=%r, pulpie %sinstalled)", FALLBACK,
                      "" if _has("pulpie") else "not ")
 
-    def close(self):
-        """Release loaded model instances."""
+    def close(self) -> None:
+        """Release the loaded HTML extraction models."""
         self.htmlsift.ex = None
         self.htmlsift.mode = None
         self.pulpie.ex = None
 
-    def info(self):
+    def info(self) -> dict[str, object]:
         return {"htmlsift": self.htmlsift.mode, "pulpie": self.pulpie.ex is not None}
 
-    def select_main_html(self, html, url="", fallback_text=None):
+    def select_main_html(
+        self,
+        html: str,
+        url: str = "",
+        fallback_text: str | None = None,
+    ) -> str:
         """Return the main-content HTML selected by the extraction pipeline."""
         if not (html or "").strip():
             return ""
@@ -47,7 +53,12 @@ class HtmlRuntime:
                 selected = res2["html"] if res2 else ""
         return selected
 
-    def extract(self, html, url, fallback_text=None):
+    def extract(
+        self,
+        html: str,
+        url: str,
+        fallback_text: str | None = None,
+    ) -> tuple[str, Literal["htmlsift", "pulpie", "innertext"], dict[str, str]]:
         """Returns (markdown, method, meta). fallback_text = the page's visible text (computed with
         html_text when omitted). Blocking (model call / parsing): call it via asyncio.to_thread
         from async code."""

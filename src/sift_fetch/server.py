@@ -34,22 +34,20 @@ async def idle_exit():
 
 @asynccontextmanager
 async def lifespan(app):
-    runtime = Runtime()
-    app.state.runtime = runtime
-    await runtime.start()
-    idle_task = None
-    if IDLE_EXIT > 0 and _server is not None:
-        _activity["last"] = time.monotonic()
-        idle_task = asyncio.create_task(idle_exit())
-    log.info("ready on %s:%d (concurrency %d, inbound auth %s, private targets %s%s)", HOST, PORT, CONCURRENCY,
-             "on" if API_KEY else "OFF", "allowed" if ALLOW_PRIVATE else "blocked",
-             f", exits after {IDLE_EXIT:.0f} s idle" if idle_task else "")
-    try:
-        yield
-    finally:
-        if idle_task is not None:
-            idle_task.cancel()
-        await runtime.close()
+    async with Runtime() as runtime:
+        app.state.runtime = runtime
+        idle_task = None
+        if IDLE_EXIT > 0 and _server is not None:
+            _activity["last"] = time.monotonic()
+            idle_task = asyncio.create_task(idle_exit())
+        log.info("ready on %s:%d (concurrency %d, inbound auth %s, private targets %s%s)", HOST, PORT, CONCURRENCY,
+                 "on" if API_KEY else "OFF", "allowed" if ALLOW_PRIVATE else "blocked",
+                 f", exits after {IDLE_EXIT:.0f} s idle" if idle_task else "")
+        try:
+            yield
+        finally:
+            if idle_task is not None:
+                idle_task.cancel()
 
 
 app = FastAPI(title="sift-fetch", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -80,7 +78,7 @@ def clean_urls(urls):
 
 @app.get("/health")
 async def health(request: Request):
-    ok = await request.app.state.runtime.http.start()
+    ok = await request.app.state.runtime.http.check()
     return JSONResponse({"status": "ok" if ok else "degraded"}, status_code=200 if ok else 503)
 
 
@@ -121,7 +119,7 @@ def prefetch():
     Linux host without Chromium's system libraries."""
     async def run():
         runtime = Runtime()
-        await runtime.start(prefetch=True)
+        await runtime.prefetch()
 
     asyncio.run(run())
     log.info("prefetch done: browser ok")

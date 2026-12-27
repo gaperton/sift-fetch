@@ -33,8 +33,8 @@ External code imports only from `sift_fetch.http` (re-exported in `__init__.py` 
 
 - `HttpRuntime` — Owns the browser, HTTP client, watchdog, and fetch cascade. Create one (normally
   in `sift_fetch.runtime.Runtime`) and call `start()` / `close()`.
-  - `start(prefetch=False)` — Start the browser and watchdog (or download and verify Chromium when
-    `prefetch=True`).
+  - `start()` — Start the browser and watchdog.
+  - `prefetch()` — Download Chromium and launch it once to verify system libraries.
   - `close()` — Stop the browser and its watchdog, then close the shared HTTP client.
   - `fetch(url, force_browser=False)` — Fetch one URL via plain HTTP, or Chromium when
     `force_browser=True` or raw-HTML checks require it.
