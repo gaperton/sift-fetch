@@ -14,7 +14,7 @@ from .config import ALLOW_PRIVATE, API_KEY, CONCURRENCY, HOST, IDLE_EXIT, MAX_UR
 from .html import close as close_html, initialize as initialize_html
 from .http import close, initialize
 from .memory import memory
-from .pdf.extract import stop_mineru
+from .pdf import stop_mineru
 from .pipeline import to_document
 
 

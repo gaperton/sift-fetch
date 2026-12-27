@@ -1,7 +1,7 @@
 """Content-type dispatch from fetched bodies to the HTML and PDF extractors."""
 from .config import FetchError
-from .html import extract, html_text
-from .pdf.extract import extract_pdf
+from .html import extract
+from .pdf import extract_pdf
 
 
 def decode(ctype, body):
@@ -26,7 +26,7 @@ def from_raw(url, ctype, body):
         return extract_pdf(body, url)
     text = decode(ctype, body)
     if is_html(ctype, text):
-        return extract(text, url, html_text(text))
+        return extract(text, url)
     if ctype.startswith("text/") or "json" in ctype or "xml" in ctype:
         return text.strip(), "raw", {}
     raise FetchError(f"unsupported content-type: {ctype or 'unknown'}")

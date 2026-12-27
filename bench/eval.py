@@ -60,7 +60,7 @@ def run(out_path, datasets, limit, src=None):
     import sift_fetch
     import logging
     logging.disable(logging.WARNING)
-    from sift_fetch.html import extract, html_text, initialize
+    from sift_fetch.html import extract, initialize
 
     print(f"  sift_fetch from {os.path.relpath(os.path.dirname(sift_fetch.__file__), ROOT)}", flush=True)
     initialize()
@@ -74,7 +74,7 @@ def run(out_path, datasets, limit, src=None):
                 if limit and n >= limit:
                     break
                 t = time.monotonic()
-                md, method, _ = extract(html, url, html_text(html))
+                md, method, _ = extract(html, url)
                 rec = {"ds": ds, "id": pid, "url": url, "method": method, "len": len(md),
                        "s": round(time.monotonic() - t, 3), "md": md}
                 rec.update(score(ds, md, gt[pid]))

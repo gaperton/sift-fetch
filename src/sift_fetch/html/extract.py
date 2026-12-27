@@ -553,10 +553,11 @@ def run_model(model, html, url):
     return md, res
 
 
-def extract(html, url, fallback_text=""):
-    """Returns (markdown, method, meta). fallback_text = the page's visible text.
-    Blocking (model call / parsing): call it via asyncio.to_thread from async code."""
-    full = fallback_text.strip()
+def extract(html, url, fallback_text=None):
+    """Returns (markdown, method, meta). fallback_text = the page's visible text (computed with
+    html_text when omitted). Blocking (model call / parsing): call it via asyncio.to_thread
+    from async code."""
+    full = (fallback_text if fallback_text is not None else html_text(html)).strip()
     md, method = None, "htmlsift"
     if html:
         md, res = run_model(models.htmlsift, html, url)

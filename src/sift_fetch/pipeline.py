@@ -10,7 +10,7 @@ from typing import NamedTuple
 from . import content
 from .config import (FAST_PATH, MAX_CHARS, MIN_CHARS, URL_TIMEOUT, FetchError, log)
 from .heuristics import needs_browser, prose_len
-from .html import extract as extract_html, html_text
+from .html import extract as extract_html
 from .http import fetch
 from .memory import browser_outcome, memory
 
@@ -49,14 +49,13 @@ async def _extract_page(url, page):
 
 
 async def _extract_http(fetched):
-    """Extract a raw HTTP response -> ((final, md, method, meta), is_html, text, full)."""
+    """Extract a raw HTTP response -> ((final, md, method, meta), is_html)."""
     text = content.decode(fetched.content_type, fetched.body)
     if not content.is_html(fetched.content_type, text):
         result = await asyncio.to_thread(content.from_raw, fetched.final_url, fetched.content_type, fetched.body)
-        return (fetched.final_url, *result), False, "", ""
-    full = html_text(text)
-    md, method, meta = await asyncio.to_thread(extract_html, text, fetched.final_url, full)
-    return (fetched.final_url, md, method, meta), True, text, full
+        return (fetched.final_url, *result), False
+    md, method, meta = await asyncio.to_thread(extract_html, text, fetched.final_url)
+    return (fetched.final_url, md, method, meta), True
 
 
 async def fetch_page(url):
@@ -68,7 +67,7 @@ async def fetch_page(url):
         if fetched.fetcher == "browser":
             memory.record(url, "http_fails")
             return FetchResult(*await _extract_page(url, fetched.page), "browser")
-        fast_result, is_html, text, full = await _extract_http(fetched)
+        fast_result, is_html = await _extract_http(fetched)
         if fetched.browser_failed:
             if fetched.escalation != "anti-bot page" and prose_len(fast_result[1]) >= 200:
                 memory.record(url, "useless")

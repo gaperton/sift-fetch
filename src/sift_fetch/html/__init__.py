@@ -1,6 +1,6 @@
 """HTML path: extraction models, Markdown conversion, metadata, and table repair."""
 from . import models as _models
-from .extract import extract, html_text
+from .extract import extract
 
 
 def initialize():
@@ -17,5 +17,4 @@ __all__ = (
     "initialize",   # Load the HTML extraction models.
     "close",        # Release the loaded HTML extraction models.
     "extract",      # Return the page's main-content Markdown, extraction method, and metadata.
-    "html_text",    # Return the visible text of static HTML with line breaks at block elements.
 )
