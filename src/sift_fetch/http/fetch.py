@@ -37,6 +37,7 @@ def client() -> httpx.AsyncClient:
 
 
 async def aclose():
+    """Close the shared HTTP client and release its connections."""
     global _client
     if _client is not None:
         await _client.aclose()

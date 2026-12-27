@@ -11,11 +11,8 @@ from urllib.parse import urlsplit
 from . import content
 from .config import FAST_PATH, FAST_TIMEOUT, MAX_CHARS, MIN_CHARS, URL_TIMEOUT, FetchError, log
 from .html import extract as html_extract
-from .http.heuristics import needs_browser, prose_len
-from .http import browser
-from .http.fetch import fetch_raw
-from .http.ssrf import host_problem
-from .http.memory import browser_outcome, memory
+from .http import (browser_outcome, fetch_raw, host_problem, memory, needs_browser,
+                   prose_len, render, user_agent)
 
 
 class Fast(NamedTuple):
@@ -68,7 +65,7 @@ async def extract_rendered(url, page):
 
 async def render_page(url):
     """Render in the browser and extract; raw downloads (PDFs) go through content dispatch."""
-    page = await browser.render(url)
+    page = await render(url)
     if page.download is not None:
         final, ctype, body = page.download
         result = await asyncio.to_thread(content.from_raw, final, ctype, body)
@@ -91,7 +88,7 @@ async def fetch_page(url):
     hint = memory.hint(url)
     fast, fallback = None, None
     if FAST_PATH and hint != "skip_http":
-        fast = await fast_fetch(url, browser.user_agent())
+        fast = await fast_fetch(url, user_agent())
         if fast.result:
             if not (hint == "browser" and fast.html and prose_len(fast.result[1]) < 3000):
                 return (*fast.result, "http")

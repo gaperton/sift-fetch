@@ -1,7 +1,7 @@
 """Content-type dispatch from fetched bodies to the HTML and PDF extractors."""
 from .config import FetchError
 from .html.extract import extract, html_text
-from .http.content import decode, is_html
+from .http import decode, is_html
 from .pdf.extract import extract_pdf
 
 

@@ -167,14 +167,17 @@ class Page(NamedTuple):
 
 # ---------------------------------------------------------------- lifecycle helpers
 async def start():
+    """Start the Playwright driver and launch the Chromium browser."""
     await bm.start()
 
 
 async def stop():
+    """Close the browser and stop the Playwright driver."""
     await bm.stop()
 
 
 def user_agent():
+    """Return the User-Agent string of the launched browser."""
     return bm.ua
 
 

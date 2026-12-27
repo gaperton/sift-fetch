@@ -12,9 +12,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from .config import ALLOW_PRIVATE, API_KEY, CONCURRENCY, HOST, IDLE_EXIT, MAX_URLS, PORT, log
 from .html import models
-from .http import browser
-from .http.fetch import aclose
-from .http.memory import memory
+from .http import aclose, check, memory, prefetch as browser_prefetch, start, stop, watchdog
 from .pdf.extract import stop_mineru
 from .pipeline import to_document
 
@@ -37,8 +35,8 @@ async def idle_exit():
 @asynccontextmanager
 async def lifespan(_app):
     await asyncio.to_thread(models.load)
-    await browser.start()
-    tasks = [asyncio.create_task(browser.watchdog())]
+    await start()
+    tasks = [asyncio.create_task(watchdog())]
     if IDLE_EXIT > 0 and _server is not None:
         _activity["last"] = time.monotonic()
         tasks.append(asyncio.create_task(idle_exit()))
@@ -50,7 +48,7 @@ async def lifespan(_app):
         task.cancel()
     memory.save()
     await aclose()
-    await browser.stop()
+    await stop()
     stop_mineru()
 
 
@@ -82,7 +80,7 @@ def clean_urls(urls):
 
 @app.get("/health")
 async def health():
-    ok = await browser.check()
+    ok = await check()
     return JSONResponse({"status": "ok" if ok else "degraded", **models.info()}, status_code=200 if ok else 503)
 
 
@@ -121,7 +119,7 @@ def prefetch():
     (Hugging Face cache) and Playwright's Chromium. Then launch the browser once, which fails on a
     Linux host without Chromium's system libraries."""
     models.load()
-    asyncio.run(browser.prefetch())
+    asyncio.run(browser_prefetch())
     log.info("prefetch done: models %s, browser ok", models.info())
 
 
