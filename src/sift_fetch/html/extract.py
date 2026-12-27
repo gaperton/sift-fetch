@@ -14,9 +14,8 @@ import html_to_markdown
 import lxml.html
 from lxml import etree
 
-from . import models
 from .tables import is_layout_table, table_rows
-from ..config import MIN_CHARS, log
+from ..config import log
 
 BLOCK_TAGS = {"p", "div", "li", "tr", "br", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article",
               "header", "footer", "main", "aside", "nav", "table", "ul", "ol", "pre", "blockquote",
@@ -529,20 +528,6 @@ def found_nothing(res, md, full):
     return len(full) > 5000 and len(md) < 0.05 * len(full)
 
 
-def select_main_html(html, url="", fallback_text=None):
-    """Return the main-content HTML selected by the extraction pipeline."""
-    if not (html or "").strip():
-        return ""
-    full = (fallback_text if fallback_text is not None else html_text(html)).strip()
-    md, res = run_model(models.htmlsift, html, url)
-    selected = res["html"] if res else ""
-    if models.pulpie.ex is not None and found_nothing(res, md, full):
-        md2, res2 = run_model(models.pulpie, html, url)
-        if md2 is not None and len(md2) > FALLBACK_MIN_GAIN * len(md or ""):
-            selected = res2["html"] if res2 else ""
-    return selected
-
-
 def run_model(model, html, url):
     """(markdown or None, raw response) from one model; None when the model failed."""
     try:
@@ -552,26 +537,6 @@ def run_model(model, html, url):
         return None, None
     md = html_to_md(restore_card_links(res["html"], html), page_base(html, url)) if res["html"].strip() else ""
     return md, res
-
-
-def extract(html, url, fallback_text=None):
-    """Returns (markdown, method, meta). fallback_text = the page's visible text (computed with
-    html_text when omitted). Blocking (model call / parsing): call it via asyncio.to_thread
-    from async code."""
-    full = (fallback_text if fallback_text is not None else html_text(html)).strip()
-    md, method = None, "htmlsift"
-    if html:
-        md, res = run_model(models.htmlsift, html, url)
-        if models.pulpie.ex is not None and found_nothing(res, md, full):
-            md2, _ = run_model(models.pulpie, html, url)
-            if md2 is not None and len(md2) > FALLBACK_MIN_GAIN * len(md or ""):
-                md, method = md2, "pulpie"
-    if md is None or (len(md) < MIN_CHARS and len(full) > len(md)):  # the models kept (almost) nothing
-        md, method = full, "innertext"
-    meta = page_meta(html) if html else {}
-    if meta.get("title") and not re.search(r"^# ", md[:1000], re.M):
-        md = f"# {meta['title']}\n\n{md}"
-    return md.strip(), method, meta
 
 
 # ---------------------------------------------------------------- metadata

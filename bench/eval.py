@@ -61,10 +61,11 @@ def run(out_path, datasets, limit, src=None):
     import sift_fetch
     import logging
     logging.disable(logging.WARNING)
-    from sift_fetch.html import extract, initialize
+    from sift_fetch.html import HtmlRuntime
 
     print(f"  sift_fetch from {os.path.relpath(os.path.dirname(sift_fetch.__file__), ROOT)}", flush=True)
-    initialize()
+    html_runtime = HtmlRuntime()
+    html_runtime.load()
     t0 = time.monotonic()
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w") as out:
@@ -75,13 +76,14 @@ def run(out_path, datasets, limit, src=None):
                 if limit and n >= limit:
                     break
                 t = time.monotonic()
-                md, method, _ = extract(html, url)
+                md, method, _ = html_runtime.extract(html, url)
                 rec = {"ds": ds, "id": pid, "url": url, "method": method, "len": len(md),
                        "s": round(time.monotonic() - t, 3), "md": md}
                 rec.update(score(ds, md, gt[pid]))
                 out.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 n += 1
             print(f"  {ds}: {n} pages ({time.monotonic() - t0:.0f} s)", flush=True)
+    html_runtime.close()
 
 
 def score(ds, md, ref):

@@ -5,21 +5,21 @@ challenge handling, overlay cleanup, and lifecycle helpers used by the server. T
 Markdown extraction, and Markdown-dependent checks live outside (service.py, pipeline.py, html/).
 """
 import asyncio
-import subprocess
-import sys
 import time
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import urlsplit
 
 from playwright.async_api import Error as PWError
 from playwright.async_api import TimeoutError as PWTimeout
 from playwright.async_api import async_playwright
 
-from ..config import (CHALLENGE_WAIT, CLEANUP, CONCURRENCY, FIRST_SETTLE, IDLE_WAIT, LOCALE, NAV_TIMEOUT,
+from ..config import (CHALLENGE_WAIT, CLEANUP, FIRST_SETTLE, IDLE_WAIT, LOCALE, NAV_TIMEOUT,
                       RICH_CHARS, SETTLE_MAX, FetchError, log)
 from .antibot import hard_block_marker, is_challenge_text
-from .fetch import aclose, fetch_raw
 from .ssrf import host_allowed, host_problem
+
+if TYPE_CHECKING:
+    from .runtime import HttpRuntime
 
 BLOCKED_TYPES = {"image", "media", "font"}
 ANTIBOT_STATUSES = (401, 403, 429, 503)  # often a JS challenge page that resolves itself
@@ -153,9 +153,6 @@ class BrowserManager:
                 await self.pw.stop()
 
 
-bm = BrowserManager()
-sem = asyncio.Semaphore(CONCURRENCY)  # pages rendered in parallel
-
 WATCHDOG_EVERY = 30  # s
 
 
@@ -168,60 +165,6 @@ class Page(NamedTuple):
     cleaned_html: str | None = None
     cleaned_text: str = ""
     download: tuple[str, str, bytes] | None = None
-
-
-# ---------------------------------------------------------------- lifecycle
-_watchdog_task = None
-
-
-async def initialize(prefetch=False):
-    """Start the browser and watchdog (or download and verify Chromium when prefetch=True)."""
-    global _watchdog_task
-    if prefetch:
-        await _prefetch()
-        return True
-    if bm.pw is None:
-        await bm.start()
-    if _watchdog_task is None or _watchdog_task.done():
-        _watchdog_task = asyncio.create_task(_watchdog())
-    return await check()
-
-
-async def close():
-    """Stop the browser and its watchdog, then close the shared HTTP client."""
-    global _watchdog_task
-    if _watchdog_task is not None:
-        _watchdog_task.cancel()
-        await asyncio.gather(_watchdog_task, return_exceptions=True)
-        _watchdog_task = None
-    await bm.stop()
-    await aclose()
-
-
-async def check():
-    """Probe the browser, relaunching it if needed; returns whether it is healthy."""
-    if not await bm.probe():
-        try:
-            await asyncio.wait_for(bm.get(), 20)
-        except Exception as e:
-            log.warning("browser recovery failed: %r", e)
-    return bm.healthy()
-
-
-async def _watchdog():
-    """Relaunch the browser when it (or the Playwright driver) has died, before a request finds out."""
-    while True:
-        await asyncio.sleep(WATCHDOG_EVERY)
-        await check()
-
-
-async def _prefetch():
-    """Download Chromium and launch it once, failing before a request if system libraries are missing."""
-    await asyncio.to_thread(subprocess.run,
-                            [sys.executable, "-m", "playwright", "install", "--no-shell", "chromium"],
-                            check=True)
-    await bm.start()
-    await bm.stop()
 
 
 async def route_handler(route, request):
@@ -329,27 +272,27 @@ def _browser_gone(e):
     return any(m in str(e).lower() for m in DEAD_ERRORS)
 
 
-async def fetch_browser(url):
+async def fetch_browser(url, runtime: "HttpRuntime"):
     """Browser path with the concurrency limit. Returns a Page (DOM snapshot or raw download).
     If the browser or its driver turns out to be dead, restart it and retry once."""
-    async with sem:
+    async with runtime.sem:
         try:
-            return await _render(url)
+            return await _render(url, runtime)
         except (PWError, FetchError) as e:
             if not _browser_gone(e):
                 raise
             log.warning("browser gone (%s), restarting and retrying %s", str(e).splitlines()[0][:80], url)
-            bm.mark_dead()
-            return await _render(url)
+            runtime.browser.mark_dead()
+            return await _render(url, runtime)
 
 
-async def _render(url):
+async def _render(url, runtime: "HttpRuntime"):
     problem = await host_problem(urlsplit(url).hostname)
     if problem:
         raise FetchError(problem)
-    browser = await bm.get()
+    browser = await runtime.browser.get()
     ctx = await browser.new_context(
-        user_agent=bm.ua, locale=LOCALE, viewport={"width": 1366, "height": 900},
+        user_agent=runtime.browser.ua, locale=LOCALE, viewport={"width": 1366, "height": 900},
         ignore_https_errors=True, service_workers="block", accept_downloads=False,
     )
     try:
@@ -360,12 +303,12 @@ async def _render(url):
         except PWError as e:
             msg = str(e)
             if "Download is starting" in msg or "net::ERR_ABORTED" in msg:
-                final, ctype, body = await fetch_raw(url, ua=bm.ua)  # PDFs and other files
+                final, ctype, body = await runtime.fetch_raw(url, ua=runtime.browser.ua)  # PDFs and other files
                 return Page(final, download=(final, ctype, body))
             raise FetchError(msg.splitlines()[0])
         ctype = ((await resp.header_value("content-type")) or "").lower() if resp else ""
         if ctype and "html" not in ctype:
-            final, ctype, body = await fetch_raw(url, ua=bm.ua)
+            final, ctype, body = await runtime.fetch_raw(url, ua=runtime.browser.ua)
             return Page(final, download=(final, ctype, body))
         status = resp.status if resp else 0
         if status >= 400 and status not in ANTIBOT_STATUSES:

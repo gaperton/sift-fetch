@@ -87,7 +87,7 @@ def cmd_setup_scorer(args):
 
 def cmd_run(args):
     sys.path.insert(0, os.path.join(ROOT, "src"))
-    from sift_fetch.pdf import extract as pdf
+    from sift_fetch.pdf import PdfRuntime, extract as pdf
 
     wanted = args.candidates.split(",")
     root = os.path.join(DATA, "pdfs")
@@ -96,6 +96,7 @@ def cmd_run(args):
     files = sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs if f.endswith(".pdf"))
     seconds = {c: 0.0 for c in wanted}
     routes = {}
+    runtime = PdfRuntime()
 
     def write(cand, rel, md):
         out = os.path.join(DATA, cand, rel[:-4] + "_pg1_repeat1.md")
@@ -103,7 +104,7 @@ def cmd_run(args):
         with open(out, "w", encoding="utf-8") as f:
             f.write(md or "")
 
-    real_mineru = pdf._mineru_extract
+    real_mineru = runtime.mineru
     for i, rel in enumerate(files):
         data = open(os.path.join(root, rel), "rb").read()
         cache: dict[str, Any] = {}
@@ -140,19 +141,22 @@ def cmd_run(args):
                 if isinstance(hit, Exception):
                     raise hit
                 return hit
-            pdf._mineru_extract = cast(Any, mineru)
+            runtime.mineru = cast(Any, mineru)
+            saved_engine = pdf.PDF_ENGINE
             pdf.PDF_ENGINE = "auto"
             t = time.monotonic()
             try:
-                md, method, meta = pdf.extract_pdf(data, rel)
+                md, method, meta = runtime.extract_pdf(data, rel)
             finally:
-                pdf._mineru_extract = real_mineru
+                runtime.mineru = real_mineru
+                pdf.PDF_ENGINE = saved_engine
             seconds["auto"] += time.monotonic() - t  # MinerU time only when not reused from the cache
             write("auto", rel, md)
             key = f"{rel.split('/')[0]}: {method}" + (f" ({meta['mineru_reason']})" if meta.get("mineru_reason") else "")
             routes[key] = routes.get(key, 0) + 1
         if (i + 1) % 20 == 0:
             print(f"  {i + 1}/{len(files)}", flush=True)
+    runtime.close()
     print("seconds per page: " + ", ".join(f"{c} {s / len(files):.2f}" for c, s in seconds.items()))
     if routes:
         print("auto routing:")

@@ -20,7 +20,7 @@ import os
 import time
 from urllib.parse import urlsplit
 
-from .config import DOMAIN_MEMORY, DOMAIN_MEMORY_FILE, DOMAIN_TTL, log
+from .config import DOMAIN_MEMORY, DOMAIN_TTL, log
 
 KEEP = 3            # outcomes kept per host
 MAX_HOSTS = 50000   # oldest hosts dropped beyond this
@@ -103,6 +103,3 @@ class DomainMemory:
             self.dirty_since = None
         except OSError as e:
             log.warning("domain memory: cannot write %s: %s", self.path, e)
-
-
-memory = DomainMemory(DOMAIN_MEMORY_FILE)

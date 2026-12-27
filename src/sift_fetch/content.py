@@ -1,9 +1,10 @@
 """Content-type dispatch from fetched bodies to the HTML and PDF extractors."""
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .config import FetchError
-from .html import extract
-from .pdf import extract_pdf
+
+if TYPE_CHECKING:
+    from .runtime import Runtime
 
 
 def decode(ctype, body):
@@ -22,13 +23,13 @@ def is_html(ctype, text) -> bool:
     return "html" in ctype or (("xml" in ctype or not ctype) and "<html" in text[:2000].lower())
 
 
-def from_raw(url, ctype, body) -> tuple[str, str, dict[str, Any]]:
+def from_raw(url, ctype, body, runtime: "Runtime") -> tuple[str, str, dict[str, Any]]:
     """Raw HTTP body -> (markdown, method, meta) by content type."""
     if "pdf" in ctype or b"%PDF-" in body[:1024]:
-        return extract_pdf(body, url)
+        return runtime.pdf.extract_pdf(body, url)
     text = decode(ctype, body)
     if is_html(ctype, text):
-        return extract(text, url)
+        return runtime.html.extract(text, url)
     if ctype.startswith("text/") or "json" in ctype or "xml" in ctype:
         return text.strip(), "raw", {}
     raise FetchError(f"unsupported content-type: {ctype or 'unknown'}")

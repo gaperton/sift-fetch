@@ -12,11 +12,8 @@ from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from .config import ALLOW_PRIVATE, API_KEY, CONCURRENCY, HOST, IDLE_EXIT, MAX_URLS, PORT, log
-from .html import close as close_html, initialize as initialize_html
-from .http import close, initialize
-from .memory import memory
-from .pdf import stop_mineru
 from .pipeline import to_document
+from .runtime import Runtime
 
 
 _server: Any = None  # the uvicorn.Server, for the idle exit
@@ -36,9 +33,10 @@ async def idle_exit():
 
 
 @asynccontextmanager
-async def lifespan(_app):
-    await asyncio.to_thread(initialize_html)
-    await initialize()
+async def lifespan(app):
+    runtime = Runtime()
+    app.state.runtime = runtime
+    await runtime.start()
     idle_task = None
     if IDLE_EXIT > 0 and _server is not None:
         _activity["last"] = time.monotonic()
@@ -51,10 +49,7 @@ async def lifespan(_app):
     finally:
         if idle_task is not None:
             idle_task.cancel()
-        memory.save()
-        await close()
-        close_html()
-        stop_mineru()
+        await runtime.close()
 
 
 app = FastAPI(title="sift-fetch", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -84,8 +79,8 @@ def clean_urls(urls):
 
 
 @app.get("/health")
-async def health():
-    ok = await initialize()
+async def health(request: Request):
+    ok = await request.app.state.runtime.http.start()
     return JSONResponse({"status": "ok" if ok else "degraded"}, status_code=200 if ok else 503)
 
 
@@ -104,7 +99,8 @@ async def crawl(request: Request):
     if not urls:
         return []
     log.info("request from %s: %d URLs", request.client.host if request.client else "?", len(urls))
-    return await asyncio.gather(*(to_document(u) for u in urls))
+    runtime = request.app.state.runtime
+    return await asyncio.gather(*(to_document(u, runtime) for u in urls))
 
 
 @app.get("/fetch")
@@ -113,7 +109,7 @@ async def fetch_one(request: Request, url: str = Query(...)):
         return PlainTextResponse("unauthorized", status_code=401)
     if not clean_urls([url]):
         return PlainTextResponse("bad url", status_code=400)
-    doc = await to_document(url)
+    doc = await to_document(url, request.app.state.runtime)
     if not doc["page_content"]:
         return PlainTextResponse(f"error: {doc['metadata'].get('error')}", status_code=502)
     return PlainTextResponse(doc["page_content"])
@@ -123,8 +119,11 @@ def prefetch():
     """Download what a first start needs, so it does not happen inside a request: the model weights
     (Hugging Face cache) and Playwright's Chromium. Then launch the browser once, which fails on a
     Linux host without Chromium's system libraries."""
-    initialize_html()
-    asyncio.run(initialize(prefetch=True))
+    async def run():
+        runtime = Runtime()
+        await runtime.start(prefetch=True)
+
+    asyncio.run(run())
     log.info("prefetch done: browser ok")
 
 

@@ -12,19 +12,17 @@ package.
 - `antibot.py` — Anti-bot marker constants and checks shared internally by the browser path
   and raw heuristics: `CHALLENGE_TITLES`, `CHALLENGE_TEXT`, `HARD_BLOCK_TEXT`, `HARD_BLOCK_HTML`,
   `is_challenge_text`, and `hard_block_marker`.
-- `browser.py` — Playwright/Chromium fetch path and browser lifecycle. Contains
-  `initialize`/`close` (browser, watchdog, and shared HTTP client), `fetch_browser`, the
-  `BrowserManager` (start, probe, relaunch, stop), page helpers (`_render`, `snapshot`,
-  `wait_settled`, `wait_challenge`, `hard_block`, `is_challenge`), the overlay cleanup script,
-  the `Page` NamedTuple, the internal `_watchdog`, and `_prefetch`.
-- `fetch.py` — Plain HTTP using `httpx` (`fetch_raw`, `_fetch`, `client`, `aclose`). Handles
-  manual redirect following with per-hop SSRF checks, per-fetch cookie isolation, timeouts,
-  response size caps, and the shared `DEFAULT_UA`.
+- `runtime.py` — `HttpRuntime`: owns the browser manager, shared HTTP client, render semaphore,
+  watchdog task, and the single-URL `fetch` cascade, with `start`/`close` lifecycle methods.
+- `browser.py` — Playwright/Chromium fetch path: the `BrowserManager` (start, probe, relaunch,
+  stop), `fetch_browser` and `_render`, page helpers (`snapshot`, `wait_settled`, `wait_challenge`,
+  `hard_block`, `is_challenge`), the overlay cleanup script, and the `Page` NamedTuple.
+- `fetch.py` — Plain HTTP using `httpx`: `HttpClient` (`fetch_raw`, `_fetch`, `client`, `aclose`).
+  Handles manual redirect following with per-hop SSRF checks, per-fetch cookie isolation, timeouts,
+  and response size caps.
 - `heuristics.py` — Raw-HTML browser-escalation checks (`raw_needs_browser`): anti-bot and JS
   markers, JS mount-point state, SPA shell, consent walls, and raw text length.
-- `service.py` — The single-URL `fetch` transport. Tries plain HTTP first, runs raw-HTML checks
-  and escalates to Chromium on a blocker or transient HTTP failure, and returns a `Fetched`
-  object whose `fetcher` reports whether HTTPX or the browser produced it. It does no extraction.
+- `service.py` — The `Fetched` result NamedTuple and `_looks_html`, shared by `runtime.py`.
 - `ssrf.py` — SSRF guard: `host_problem` and `host_allowed` resolve hostnames and only allow
   public IP addresses, with a short-lived DNS cache. `ALLOW_PRIVATE` disables the guard.
 
@@ -33,9 +31,14 @@ package.
 External code imports only from `sift_fetch.http` (re-exported in `__init__.py` and listed in
 `__all__`); submodule imports are internal to this package:
 
-- `initialize` — Start the browser and watchdog (or download and verify Chromium when `prefetch=True`).
-- `close` — Stop the browser and its watchdog, then close the shared HTTP client.
-- `fetch` — Fetch one URL via plain HTTP, or Chromium when `force_browser=True` or raw-HTML checks require it.
+- `HttpRuntime` — Owns the browser, HTTP client, watchdog, and fetch cascade. Create one (normally
+  in `sift_fetch.runtime.Runtime`) and call `start()` / `close()`.
+  - `start(prefetch=False)` — Start the browser and watchdog (or download and verify Chromium when
+    `prefetch=True`).
+  - `close()` — Stop the browser and its watchdog, then close the shared HTTP client.
+  - `fetch(url, force_browser=False)` — Fetch one URL via plain HTTP, or Chromium when
+    `force_browser=True` or raw-HTML checks require it.
+  - `check()` — Probe/relaunch the browser and report whether it is healthy.
 
 `fetch(url, force_browser=False)` returns a `Fetched` with `final_url`, `fetcher` (`http` or
 `browser`), `content_type`, `body`, `page`, `browser_failed`, and `escalation`. When raw-HTML

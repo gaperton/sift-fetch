@@ -18,17 +18,13 @@ figure can add a megabyte to a response, and the service returns text for LLMs, 
 import importlib.util
 import re
 import time
-from typing import Any, cast
+from typing import Any
 
-from ..config import (PDF_ENGINE, PDF_INSPECTOR_OCR, PDF_MAX_PAGES, PDF_MINERU_IDLE, PDF_MINERU_MAX_PAGES,
-                      PDF_MINERU_OCR_MODE, PDF_MINERU_TIER, PDF_MINERU_VLM, PDF_MINERU_WATCHDOG, log)
-from .mineru_worker import Worker
+from ..config import (PDF_ENGINE, PDF_INSPECTOR_OCR, PDF_MAX_PAGES, PDF_MINERU_MAX_PAGES,
+                      PDF_MINERU_OCR_MODE, PDF_MINERU_TIER, PDF_MINERU_VLM, PDF_MINERU_WATCHDOG)
 
 WATCHDOG_BASE = 60.0    # s per parse, on top of PDF_MINERU_WATCHDOG a page
 WATCHDOG_START = 300.0  # s more when the parse starts the worker (see config.PDF_MINERU_WATCHDOG)
-
-# Models stay loaded between PDFs (mineru_worker.py).
-_MINERU = Worker(idle=PDF_MINERU_IDLE, start_grace=WATCHDOG_START)
 
 _MD_DATA_IMAGE = re.compile(r"!\[[^\]]*\]\(\s*data:image/[^)]*\)", re.I | re.S)
 _HTML_DATA_IMAGE = re.compile(r"<img\b[^>]*\bsrc\s*=\s*[\"']data:image/[^\"']*[\"'][^>]*>", re.I | re.S)
@@ -194,7 +190,7 @@ def _text_lost(md, text):
     return len(text) >= TEXT_LOST_MIN and len((md or "").strip()) < TEXT_LOST_SHARE * len(text)
 
 
-def _mineru_extract(data, ocr_mode=None, pages=None) -> tuple[str, dict[str, Any]]:
+def _mineru_extract(data, ocr_mode=None, pages=None, *, worker) -> tuple[str, dict[str, Any]]:
     """Run MinerU locally (no remote service) in its worker process and return its Markdown, without
     base64 images. One MinerU at a time (its models take GPU memory); a second PDF waits for the first."""
     ocr_mode = ocr_mode or PDF_MINERU_OCR_MODE
@@ -205,7 +201,7 @@ def _mineru_extract(data, ocr_mode=None, pages=None) -> tuple[str, dict[str, Any
     # place for a hang) counts as the auto page cap.
     pages = pages or PDF_MAX_PAGES or PDF_MINERU_MAX_PAGES or 50
     timeout = WATCHDOG_BASE + PDF_MINERU_WATCHDOG * pages if PDF_MINERU_WATCHDOG else None
-    md, pages, warm = _MINERU.parse(data, tier=PDF_MINERU_TIER, ocr_mode=ocr_mode, vlm=PDF_MINERU_VLM,
+    md, pages, warm = worker.parse(data, tier=PDF_MINERU_TIER, ocr_mode=ocr_mode, vlm=PDF_MINERU_VLM,
                                     page_range=f"1-{PDF_MAX_PAGES}" if PDF_MAX_PAGES else "",
                                     timeout=timeout)
     return strip_base64_images(md), {
@@ -217,81 +213,3 @@ def _mineru_extract(data, ocr_mode=None, pages=None) -> tuple[str, dict[str, Any
         "mineru_warm": warm,
         "mineru_seconds": round(time.monotonic() - started, 1),
     }
-
-
-def stop_mineru():
-    """Stop the MinerU worker (service shutdown); the next PDF that needs it starts a new one."""
-    _MINERU.stop()
-
-
-def extract_pdf(data, url=""):
-    """PDF bytes -> (markdown, method, metadata). pdf-inspector first; MinerU when the first stage
-    sees a scan, lost text, formulas or a damaged table (PDF_ENGINE=auto). When MinerU is missing,
-    fails or the document is longer than PDF_MINERU_MAX_PAGES, the first stage's Markdown is served, or
-    the plain text layer when the Markdown lost most of the text."""
-    engine = PDF_ENGINE if PDF_ENGINE in ("auto", "mineru", "inspector") else "auto"
-    if not HAS_INSPECTOR:
-        raise RuntimeError("pdf-inspector is not installed")
-    method = "pdf-inspector-ocr" if PDF_INSPECTOR_OCR else "pdf-inspector"
-    meta: dict[str, Any]
-    try:
-        try:
-            md, meta = _inspector_extract(data, ocr=PDF_INSPECTOR_OCR)
-        except Exception as e:
-            if not PDF_INSPECTOR_OCR:
-                raise
-            log.warning("pdf-inspector OCR failed on %s (%r); using native extraction", url, e)
-            md, meta = _inspector_extract(data, ocr=False)
-            method = "pdf-inspector"
-    except Exception as e:
-        log.warning("pdf-inspector Markdown failed on %s (%r); using the text layer", url, e)
-        md, meta = "", cast(dict[str, Any], {"pdf_engine": "pdf-inspector"})
-    text = _text_layer(data)
-    if _text_lost(md, text):
-        meta["text_lost"] = True
-    if not md.strip() and not text:
-        meta["needs_ocr"] = True  # no Markdown and no text layer: a scan (also when the first stage failed)
-
-    reason = "forced" if engine == "mineru" else _mineru_reason(md, meta)
-    pages = meta.get("page_count") or 0
-    if PDF_MAX_PAGES:
-        pages = min(pages, PDF_MAX_PAGES)  # MinerU parses only those
-    if engine == "auto" and HAS_MINERU and reason and PDF_MINERU_MAX_PAGES and pages > PDF_MINERU_MAX_PAGES:
-        # Long documents stay on the fast stage: MinerU takes ~1 s a page and has no time limit.
-        # PDF_ENGINE=mineru is an operator override.
-        meta["mineru_skipped"] = "too_large"
-        log.info("PDF has %d pages (> PDF_MINERU_MAX_PAGES=%d); keeping pdf-inspector",
-                 pages, PDF_MINERU_MAX_PAGES)
-    elif engine == "mineru" or (engine == "auto" and HAS_MINERU and reason):
-        # A scan has no text layer: MinerU's default "txt" mode would read nothing (30 chars of a
-        # handwritten 1914 letter, against 696 with OCR).
-        ocr_mode = "auto" if reason == "ocr" and PDF_MINERU_OCR_MODE == "txt" else PDF_MINERU_OCR_MODE
-        try:
-            mineru_md, mineru_meta = _mineru_extract(data, ocr_mode=ocr_mode, pages=pages or None)
-            if mineru_md.strip():
-                merged = {**meta, **mineru_meta}
-                merged["pdf_first_stage"] = method
-                merged["page_count"] = merged.get("page_count") or meta.get("page_count")
-                merged["pages_with_tables"] = meta.get("pages_with_tables", [])
-                merged["pages_with_columns"] = meta.get("pages_with_columns", [])
-                merged["title"] = meta.get("title") or mineru_meta.get("title")
-                merged["author"] = meta.get("author") or mineru_meta.get("author")
-                merged["formulas"] = mineru_md.count("$")
-                merged["mineru_reason"] = reason
-                if meta.get("needs_ocr"):
-                    merged["first_stage_needs_ocr"] = True
-                merged["needs_ocr"] = False
-                if PDF_MAX_PAGES and (merged.get("page_count") or 0) > PDF_MAX_PAGES:
-                    merged["truncated_pages"] = True
-                return mineru_md, "mineru", {k: v for k, v in merged.items() if v is not None}
-            log.warning("mineru returned no text for %s; keeping %s", url, method)
-            meta["mineru_failed"] = "empty"
-        except Exception as e:
-            log.warning("mineru failed on %s (%r); keeping %s", url, e, method)
-            meta["mineru_failed"] = type(e).__name__
-
-    if meta.get("text_lost"):
-        md, method = text, "pdf-inspector-text"
-    if PDF_MAX_PAGES and (meta.get("page_count") or 0) > PDF_MAX_PAGES:
-        meta["truncated_pages"] = True
-    return md, method, meta

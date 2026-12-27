@@ -20,8 +20,8 @@ import warnings
 from collections import Counter
 from typing import Any
 
-from . import initialize
-from .extract import html_to_md, page_base, select_main_html, tidy_main_html
+from .runtime import HtmlRuntime
+from .extract import html_to_md, page_base, tidy_main_html
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 BENCH = os.path.join(ROOT, "bench")
@@ -70,14 +70,15 @@ def main():
     logging.disable(logging.WARNING)
 
     gt = ground_truth("wmb")
-    initialize()
+    runtime = HtmlRuntime()
+    runtime.load()
     results = []
     for pid, url, html in pages("wmb"):
         refs = metrics.reference_tables(gt[pid]["markdown"])
         if not refs:
             continue
         base = page_base(html, url)
-        sel = select_main_html(html, url)
+        sel = runtime.select_main_html(html, url)
         md = html_to_md(sel, base) if sel.strip() else ""
         tidy = tidy_main_html(sel, base) if sel.strip() else ""
         stage_out = {"S0_raw": (html_text(html), metrics.html_tables(html)),
@@ -88,6 +89,7 @@ def main():
             t: dict[str, Any] = {"id": pid, "url": url, "i": i, "cells": len(metrics.cells(ref))}
             t.update({k: metrics.table_score(ref, *v) for k, v in stage_out.items()})
             results.append(t)
+    runtime.close()
     print(f"{len({t['id'] for t in results})} pages, {len(results)} reference tables\n")
     print(f"  {'stage':10} {'content':>8} {'cellF1':>8} {'rows':>8}   cellF1 weighted by cells")
     for k in STAGES:

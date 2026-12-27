@@ -1,6 +1,6 @@
 import pytest
 
-from sift_fetch.pdf import extract as pdf
+from sift_fetch.pdf import PdfRuntime, extract as pdf
 
 
 def test_base64_markdown_image_is_removed():
@@ -43,7 +43,7 @@ def test_inspector_engine_does_not_run_mineru(monkeypatch):
     monkeypatch.setattr(pdf, "_inspector_extract", lambda data, ocr=False: ("plain text", {"pages_with_tables": [1]}))
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: pytest.fail("MinerU must not run"))
 
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
 
     assert md == "plain text"
     assert method == "pdf-inspector"
@@ -58,7 +58,7 @@ def test_auto_runs_mineru_for_a_broken_table(monkeypatch):
                         lambda data, ocr=False: ("| a | b |\n| --- | --- |\n| x^2 | 1 |", {"pages_with_tables": [2]}))
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: ("| a | b |\n| --- | --- |\n| 1 | 2 |", {"pdf_engine": "mineru"}))
 
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
 
     assert method == "mineru"
     assert "| a | b |" in md
@@ -86,7 +86,7 @@ def test_large_pdf_stays_on_inspector(monkeypatch):
     monkeypatch.setattr(pdf, "_mineru_reason", lambda md, meta: "math")
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: pytest.fail("MinerU must not run"))
 
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
 
     assert md == "x^2"
     assert method == "pdf-inspector"
@@ -104,7 +104,7 @@ def test_page_cap_counts_only_parsed_pages(monkeypatch):
     monkeypatch.setattr(pdf, "_mineru_reason", lambda md, meta: "math")
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: ("$x^2$", {"pdf_engine": "mineru"}))
 
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
 
     assert method == "mineru"
     assert meta["truncated_pages"] is True
@@ -119,7 +119,7 @@ def test_forced_mineru_ignores_page_cap(monkeypatch):
                         lambda data, ocr=False: ("x^2", {"page_count": 100, "pages_with_tables": [2]}))
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: ("| a | b |", {"pdf_engine": "mineru"}))
 
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
 
     assert method == "mineru"
     assert md == "| a | b |"
@@ -133,7 +133,7 @@ def test_plain_table_stays_in_inspector(monkeypatch):
                         lambda data, ocr=False: ("| a | b |\n| --- | --- |\n| 1 | 2 |", {"pages_with_tables": [2]}))
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: pytest.fail("MinerU must not run"))
 
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
 
     assert method == "pdf-inspector"
     assert md.startswith("| a | b |")
@@ -146,7 +146,7 @@ def test_auto_keeps_inspector_for_plain_text(monkeypatch):
     monkeypatch.setattr(pdf, "_inspector_extract", lambda data, ocr=False: ("plain prose", {}))
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: pytest.fail("MinerU must not run"))
 
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
 
     assert md == "plain prose"
     assert method == "pdf-inspector"
@@ -159,7 +159,7 @@ def test_mineru_failure_falls_back_to_inspector(monkeypatch):
     monkeypatch.setattr(pdf, "_inspector_extract", lambda data, ocr=False: ("fallback", {}))
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: (_ for _ in ()).throw(RuntimeError("boom")))
 
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
 
     assert md == "fallback"
     assert method == "pdf-inspector"
@@ -199,19 +199,19 @@ def test_lost_text_goes_to_mineru(monkeypatch):
     _setup(monkeypatch, "", text="word " * 1000)
     calls = []
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: calls.append(kw) or ("full text", {"pdf_engine": "mineru"}))
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
     assert method == "mineru" and meta["mineru_reason"] == "text_lost"
 
 
 def test_lost_text_without_mineru_serves_the_text_layer(monkeypatch):
     _setup(monkeypatch, "| a | b |", text="the whole table text " * 50, mineru=False)
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
     assert method == "pdf-inspector-text" and md.startswith("the whole table text")
 
 
 def test_short_markdown_of_a_short_text_layer_is_not_a_loss(monkeypatch):
     _setup(monkeypatch, "Title", text="Title and a few words", mineru=False)
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
     assert method == "pdf-inspector" and md == "Title" and "text_lost" not in meta
 
 
@@ -221,7 +221,7 @@ def test_scan_runs_mineru_with_ocr(monkeypatch):
     monkeypatch.setattr(pdf, "PDF_MINERU_OCR_MODE", "txt")
     calls = []
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: calls.append(kw) or ("Dear Sir", {"pdf_engine": "mineru"}))
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
     assert [c["ocr_mode"] for c in calls] == ["auto"] and md == "Dear Sir"
 
 
@@ -230,7 +230,7 @@ def test_text_pdf_keeps_txt_mode(monkeypatch):
     monkeypatch.setattr(pdf, "PDF_MINERU_OCR_MODE", "txt")
     calls = []
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: calls.append(kw) or ("$E=mc^2$", {"pdf_engine": "mineru"}))
-    pdf.extract_pdf(b"%PDF-1.7")
+    PdfRuntime().extract_pdf(b"%PDF-1.7")
     assert [c["ocr_mode"] for c in calls] == ["txt"]
 
 
@@ -243,7 +243,7 @@ def test_nothing_at_all_is_treated_as_a_scan(monkeypatch):
     monkeypatch.setattr(pdf, "_inspector_extract", lambda data, ocr=False: (_ for _ in ()).throw(ValueError("broken")))
     monkeypatch.setattr(pdf, "_text_layer", lambda data: "")
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: ("ocr text", {"pdf_engine": "mineru"}))
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
     assert method == "mineru" and meta["mineru_reason"] == "ocr"
 
 
@@ -254,14 +254,14 @@ def test_first_stage_failure_serves_the_text_layer(monkeypatch):
     monkeypatch.setattr(pdf, "PDF_INSPECTOR_OCR", False)
     monkeypatch.setattr(pdf, "_inspector_extract", lambda data, ocr=False: (_ for _ in ()).throw(ValueError("broken")))
     monkeypatch.setattr(pdf, "_text_layer", lambda data: "plain text layer " * 30)
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
     assert method == "pdf-inspector-text" and md.startswith("plain text layer")
 
 
 def test_mineru_failure_keeps_the_first_stage(monkeypatch):
     _setup(monkeypatch, "x^2 = y^2 + z^2 and sin(a) = b " * 4)
     monkeypatch.setattr(pdf, "_mineru_extract", lambda data, **kw: (_ for _ in ()).throw(RuntimeError("mineru exited with 1")))
-    md, method, meta = pdf.extract_pdf(b"%PDF-1.7")
+    md, method, meta = PdfRuntime().extract_pdf(b"%PDF-1.7")
     assert method == "pdf-inspector" and meta["mineru_failed"] == "RuntimeError"
 
 
@@ -274,12 +274,12 @@ def test_mineru_watchdog_scales_with_pages(monkeypatch):
             return "text", 1, True
 
     monkeypatch.setattr(pdf, "HAS_MINERU", True)
-    monkeypatch.setattr(pdf, "_MINERU", Fake())
     monkeypatch.setattr(pdf, "PDF_MAX_PAGES", 0)
     monkeypatch.setattr(pdf, "PDF_MINERU_MAX_PAGES", 50)
     monkeypatch.setattr(pdf, "PDF_MINERU_WATCHDOG", 10.0)
-    pdf._mineru_extract(b"%PDF", pages=10)
-    pdf._mineru_extract(b"%PDF")  # page count unknown: counts as the 50-page cap
+    runtime = PdfRuntime(worker=Fake())
+    runtime.mineru(b"%PDF", pages=10)
+    runtime.mineru(b"%PDF")  # page count unknown: counts as the 50-page cap
     monkeypatch.setattr(pdf, "PDF_MINERU_WATCHDOG", 0.0)
-    pdf._mineru_extract(b"%PDF", pages=10)
+    runtime.mineru(b"%PDF", pages=10)
     assert seen == [160.0, 560.0, None]

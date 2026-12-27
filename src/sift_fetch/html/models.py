@@ -171,33 +171,3 @@ class Pulpie:
         import torch
         with self.lock, torch.inference_mode():
             return {"html": self.ex.extract(html).html or ""}
-
-
-htmlsift = HtmlSift()
-pulpie = Pulpie()
-
-
-def load():
-    """Load the models (blocking: call it in a thread). Pulpie is optional: a failure there only
-    disables the fallback."""
-    htmlsift.load()
-    if pulpie.available():
-        try:
-            pulpie.load()
-        except Exception as e:
-            log.warning("pulpie unavailable (%r): no fallback when htmlsift finds nothing", e)
-            pulpie.ex = None
-    else:
-        log.info("pulpie fallback off (FALLBACK=%r, pulpie %sinstalled)", FALLBACK,
-                 "" if _has("pulpie") else "not ")
-
-
-def info():
-    return {"htmlsift": htmlsift.mode, "pulpie": pulpie.ex is not None}
-
-
-def close():
-    """Release loaded model instances."""
-    htmlsift.ex = None
-    htmlsift.mode = None
-    pulpie.ex = None
