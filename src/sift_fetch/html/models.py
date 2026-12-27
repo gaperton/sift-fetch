@@ -15,6 +15,7 @@ import importlib.util
 import re
 import threading
 import time
+from typing import Any, cast
 
 from . import restore
 from ..config import (FALLBACK, HTMLSIFT_DEVICE, HTMLSIFT_MODE, PULPIE_DEVICE, PULPIE_MODEL,
@@ -68,6 +69,7 @@ def _pulpie_loader():
         else:
             dtype = torch.float32
         tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision, trust_remote_code=True)
+        assert tokenizer is not None
         if SEP_TOKEN not in tokenizer.get_vocab():
             tokenizer.add_special_tokens({"additional_special_tokens": [SEP_TOKEN]})
         model = AutoModelForTokenClassification.from_pretrained(
@@ -78,7 +80,7 @@ def _pulpie_loader():
         model_utils.fix_rotary_embeddings(model, device)
         return model, tokenizer, tokenizer.convert_tokens_to_ids(SEP_TOKEN)
 
-    pulpie.extractor.load_model_and_tokenizer = load
+    pulpie.extractor.load_model_and_tokenizer = cast(Any, load)
 
 
 def _rope_default_shim():
@@ -105,7 +107,7 @@ def _rope_default_shim():
 
 class HtmlSift:
     def __init__(self):
-        self.ex = None
+        self.ex: Any = None
         self.mode = None
         self.lock = threading.Lock()
 
@@ -147,7 +149,7 @@ class HtmlSift:
 
 class Pulpie:
     def __init__(self):
-        self.ex = None
+        self.ex: Any = None
         self.lock = threading.Lock()
 
     def available(self):

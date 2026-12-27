@@ -83,6 +83,7 @@ class BrowserManager:
         await self._launch()
 
     async def _launch(self):
+        assert self.pw is not None
         self.browser = await self.pw.chromium.launch(
             channel="chromium", headless=True,
             args=["--disable-dev-shm-usage", "--disable-gpu", "--no-first-run",
@@ -106,6 +107,7 @@ class BrowserManager:
         """Liveness check that actually talks to the browser (open + close a context)."""
         if not self.healthy():
             return False
+        assert self.browser is not None
         try:
             ctx = await asyncio.wait_for(self.browser.new_context(), 5)
             await asyncio.wait_for(ctx.close(), 5)
@@ -120,6 +122,7 @@ class BrowserManager:
         through it fails too: then restart the driver and launch a fresh browser."""
         async with self.lock:
             if self.healthy():
+                assert self.browser is not None
                 return self.browser
             log.warning("browser not connected, relaunching")
             try:
@@ -131,12 +134,14 @@ class BrowserManager:
                 await self._launch()
             except Exception as e:
                 log.warning("relaunch failed (%s), restarting the Playwright driver", str(e).splitlines()[0][:120])
-                try:
-                    await self.pw.stop()
-                except Exception:
-                    pass
+                if self.pw is not None:
+                    try:
+                        await self.pw.stop()
+                    except Exception:
+                        pass
                 self.pw = await async_playwright().start()
                 await self._launch()
+            assert self.browser is not None
             return self.browser
 
     async def stop(self):
@@ -312,6 +317,7 @@ async def snapshot(page, attempts=4):
                 pass
             await wait_settled(page, max_s=3)
             await safe_eval(page, CLEANUP_JS)
+    raise RuntimeError("page snapshot failed: no attempts")
 
 
 # ---------------------------------------------------------------- render

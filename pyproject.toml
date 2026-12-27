@@ -54,3 +54,16 @@ override-dependencies = ["transformers>=5,<6", "selectolax>=0.4,<1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "src/sift_fetch/html/tests"]
+
+[tool.ty.environment]
+extra-paths = ["bench", "bench/data"]
+
+[tool.ty.analysis]
+return-type-inference = "always"
+allowed-unresolved-imports = [
+    "agent.**",
+    "plugins.plugin_storage",
+    "pm",
+    "hermes_constants",
+    "lxml.etree",
+]

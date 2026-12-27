@@ -12,6 +12,7 @@ markers and timing. Use the same PDF for all modes.
 import argparse
 import re
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pdf_inspector
@@ -48,7 +49,7 @@ def main():
     args = ap.parse_args()
     data = Path(args.pdf).read_bytes()
 
-    modes = [
+    modes: list[tuple[str, Callable[[], object]]] = [
         ("classify", lambda: pdf_inspector.classify_pdf_bytes(data)),
         ("detect", lambda: pdf_inspector.detect_pdf_bytes(data)),
         ("text", lambda: pdf_inspector.extract_text_bytes(data)),

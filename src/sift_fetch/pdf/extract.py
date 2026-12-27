@@ -18,6 +18,7 @@ figure can add a megabyte to a response, and the service returns text for LLMs, 
 import importlib.util
 import re
 import time
+from typing import Any, cast
 
 from ..config import (PDF_ENGINE, PDF_INSPECTOR_OCR, PDF_MAX_PAGES, PDF_MINERU_IDLE, PDF_MINERU_MAX_PAGES,
                       PDF_MINERU_OCR_MODE, PDF_MINERU_TIER, PDF_MINERU_VLM, PDF_MINERU_WATCHDOG, log)
@@ -138,7 +139,7 @@ def _pages():
     return list(range(1, PDF_MAX_PAGES + 1)) if PDF_MAX_PAGES else None
 
 
-def _inspector_extract(data, ocr=False):
+def _inspector_extract(data, ocr=False) -> tuple[str, dict[str, Any]]:
     import pdf_inspector
 
     pages = _pages()
@@ -193,7 +194,7 @@ def _text_lost(md, text):
     return len(text) >= TEXT_LOST_MIN and len((md or "").strip()) < TEXT_LOST_SHARE * len(text)
 
 
-def _mineru_extract(data, ocr_mode=None, pages=None):
+def _mineru_extract(data, ocr_mode=None, pages=None) -> tuple[str, dict[str, Any]]:
     """Run MinerU locally (no remote service) in its worker process and return its Markdown, without
     base64 images. One MinerU at a time (its models take GPU memory); a second PDF waits for the first."""
     ocr_mode = ocr_mode or PDF_MINERU_OCR_MODE
@@ -232,6 +233,7 @@ def extract_pdf(data, url=""):
     if not HAS_INSPECTOR:
         raise RuntimeError("pdf-inspector is not installed")
     method = "pdf-inspector-ocr" if PDF_INSPECTOR_OCR else "pdf-inspector"
+    meta: dict[str, Any]
     try:
         try:
             md, meta = _inspector_extract(data, ocr=PDF_INSPECTOR_OCR)
@@ -243,7 +245,7 @@ def extract_pdf(data, url=""):
             method = "pdf-inspector"
     except Exception as e:
         log.warning("pdf-inspector Markdown failed on %s (%r); using the text layer", url, e)
-        md, meta = "", {"pdf_engine": "pdf-inspector"}
+        md, meta = "", cast(dict[str, Any], {"pdf_engine": "pdf-inspector"})
     text = _text_layer(data)
     if _text_lost(md, text):
         meta["text_lost"] = True

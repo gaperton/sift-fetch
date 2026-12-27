@@ -5,8 +5,8 @@ from __future__ import annotations
 
 
 def register(ctx) -> None:
-    from .hermes_plugin import cli
-    from .hermes_plugin.provider import SiftFetchProvider
+    from .hermes_plugin import cli  # ty: ignore[import-not-found]
+    from .hermes_plugin.provider import SiftFetchProvider  # ty: ignore[import-not-found]
 
     ctx.register_web_search_provider(SiftFetchProvider(ctx))
     ctx.register_cli_command(name="sift-fetch", help="Set up, check or stop the local sift-fetch server",

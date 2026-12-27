@@ -18,6 +18,7 @@ import os
 import sys
 import warnings
 from collections import Counter
+from typing import Any
 
 from . import initialize
 from .extract import html_to_md, page_base, select_main_html, tidy_main_html
@@ -84,7 +85,7 @@ def main():
                      "S2_tidy": (html_text(tidy), metrics.html_tables(tidy)),
                      "S3_md": (metrics.output_text(md), metrics.md_tables(md))}
         for i, ref in enumerate(refs):
-            t = {"id": pid, "url": url, "i": i, "cells": len(metrics.cells(ref))}
+            t: dict[str, Any] = {"id": pid, "url": url, "i": i, "cells": len(metrics.cells(ref))}
             t.update({k: metrics.table_score(ref, *v) for k, v in stage_out.items()})
             results.append(t)
     print(f"{len({t['id'] for t in results})} pages, {len(results)} reference tables\n")

@@ -1,4 +1,6 @@
 """Content-type dispatch from fetched bodies to the HTML and PDF extractors."""
+from typing import Any
+
 from .config import FetchError
 from .html import extract
 from .pdf import extract_pdf
@@ -15,12 +17,12 @@ def decode(ctype, body):
         return body.decode("utf-8", "replace")
 
 
-def is_html(ctype, text):
+def is_html(ctype, text) -> bool:
     """Determine whether a content type and decoded body represent HTML."""
     return "html" in ctype or (("xml" in ctype or not ctype) and "<html" in text[:2000].lower())
 
 
-def from_raw(url, ctype, body):
+def from_raw(url, ctype, body) -> tuple[str, str, dict[str, Any]]:
     """Raw HTTP body -> (markdown, method, meta) by content type."""
     if "pdf" in ctype or b"%PDF-" in body[:1024]:
         return extract_pdf(body, url)

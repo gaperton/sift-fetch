@@ -7,11 +7,12 @@ come from the page's own markup (meta tags, Open Graph, JSON-LD).
 """
 import json
 import re
+from typing import cast
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import html_to_markdown
-import lxml.etree
 import lxml.html
+from lxml import etree
 
 from . import models
 from .tables import is_layout_table, table_rows
@@ -26,7 +27,7 @@ def html_text(html):
     """Visible text of static HTML with line breaks only at block elements (like innerText)."""
     try:
         doc = lxml.html.fromstring(html)
-    except (ValueError, lxml.etree.ParserError):
+    except (ValueError, etree.ParserError):
         return ""
     for bad in doc.xpath("//script|//style|//noscript|//template|//svg|//head"):
         bad.drop_tree()
@@ -164,7 +165,7 @@ def split_at_nested_tables(t):
     def flush():
         if run:
             part = lxml.html.Element("table", {k: v for k, v in t.attrib.items()})
-            body = lxml.etree.SubElement(part, "tbody")
+            body = etree.SubElement(part, "tbody")
             body.extend(run)
             out.append(part)
             run.clear()
@@ -175,7 +176,7 @@ def split_at_nested_tables(t):
             continue
         flush()
         for cell in (c for c in r if c.tag in ("td", "th")):
-            block = lxml.etree.SubElement(out, "div")
+            block = etree.SubElement(out, "div")
             block.text = cell.text
             block.extend(list(cell))
     flush()
@@ -249,7 +250,7 @@ def _heading_key(text):
 CARD_MAX_LINKS = 12  # a teaser card has a few (headline, related stories, comments)
 
 
-def _same_text(a, b):
+def _same_text(a: str, b: str):
     """The same headline, one with a kicker ("Exclusive", "The Saturday read") the other lacks; not a
     short label inside a long one (a tag "Hot Cross Buns" in a post title about them)."""
     short, long_ = sorted((a, b), key=len)
@@ -297,14 +298,14 @@ def restore_card_links(selected, page):
     in the page by its text (or the overlay link's label) and link it again."""
     try:
         sel = lxml.html.fromstring(selected)
-    except (ValueError, lxml.etree.ParserError):
+    except (ValueError, etree.ParserError):
         return selected
     bare = [h for h in sel.iter(*HEADINGS) if not h.xpath(".//a[@href]|ancestor::a[@href]")]
     if not bare:
         return selected
     try:
         doc = lxml.html.fromstring(page)
-    except (ValueError, lxml.etree.ParserError):
+    except (ValueError, etree.ParserError):
         return selected
     found = {}
     for h in doc.iter(*HEADINGS):
@@ -397,7 +398,7 @@ def flatten_data_table(t):
                 c.tag = "th"
 
 
-def tidy_main_html(html, base):
+def tidy_main_html(html, base) -> str:
     """Fix up the model's main-content HTML before Markdown conversion:
     - forms: unwrapped (the converter would drop their whole content), controls removed;
     - in-page tables of contents removed, layout tables unwrapped into blocks;
@@ -409,7 +410,7 @@ def tidy_main_html(html, base):
       avatar links once their image is gone) removed, others absolute and untracked."""
     try:
         doc = lxml.html.fromstring(html)
-    except (ValueError, lxml.etree.ParserError):
+    except (ValueError, etree.ParserError):
         return html
     if doc.tag == "table":  # a lone table parses as the root; the table steps below need a parent
         wrapper = lxml.html.Element("div")
@@ -472,7 +473,7 @@ def tidy_main_html(html, base):
                 a.set("href", url)
                 for attr in ("title", "rel", "target"):
                     a.attrib.pop(attr, None)
-    return lxml.html.tostring(doc, encoding="unicode")
+    return cast(str, lxml.html.tostring(doc, encoding="unicode"))
 
 
 _TABLE_SEP = re.compile(r"^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$")
@@ -491,7 +492,7 @@ def separate_tables(lines):
 
 
 def html_to_md(html, base):
-    md = html_to_markdown.convert(tidy_main_html(html, base), H2M_OPTIONS).content
+    md = html_to_markdown.convert(tidy_main_html(html, base), H2M_OPTIONS).content or ""
     md = "\n".join(separate_tables([ln.rstrip() for ln in md.splitlines()]))
     return re.sub(r"\n{3,}", "\n\n", md).strip()
 
@@ -619,7 +620,7 @@ def page_meta(html):
     only the keys found. Meta tags first, then JSON-LD, then <title> / <html lang>."""
     try:
         doc = lxml.html.fromstring(html)
-    except (ValueError, lxml.etree.ParserError):
+    except (ValueError, etree.ParserError):
         return {}
     tags = {}
     for m in doc.xpath("//meta[@content]"):
@@ -637,10 +638,12 @@ def page_meta(html):
     for item in _ld_items(doc):
         if "date" not in meta and isinstance(item.get("datePublished"), str):
             meta["date"] = item["datePublished"]
-        if "author" not in meta and _ld_name(item.get("author")):
-            meta["author"] = _ld_name(item["author"])
-        if "sitename" not in meta and _ld_name(item.get("publisher")):
-            meta["sitename"] = _ld_name(item["publisher"])
+        author = _ld_name(item.get("author"))
+        if "author" not in meta and author:
+            meta["author"] = author
+        sitename = _ld_name(item.get("publisher"))
+        if "sitename" not in meta and sitename:
+            meta["sitename"] = sitename
         if "title" not in meta and isinstance(item.get("headline"), str):
             meta["title"] = " ".join(item["headline"].split())
     if "title" not in meta:

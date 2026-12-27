@@ -59,6 +59,7 @@ def download(url, dest, check, attempts=4):
     """url -> dest via dest.part; check(data) must hold or nothing is written. Retries on network errors
     (the Hub stalls now and then)."""
     os.makedirs(os.path.dirname(dest), exist_ok=True)
+    data = b""
     for i in range(attempts):
         try:
             with get(url, 60) as r:
@@ -126,7 +127,7 @@ def fetch_snap():
     third-party pages as plugin code)."""
     root = os.path.join(HERE, "snapshots")
     with open(SNAP_SUMS) as f:
-        sums = dict(reversed(line.split()) for line in f if line.strip())
+        sums = {parts[1]: parts[0] for line in f if (parts := line.split())}
     sha = lambda want: (lambda d: hashlib.sha256(d).hexdigest() == want)
 
     def one(item):

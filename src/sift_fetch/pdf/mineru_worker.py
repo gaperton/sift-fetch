@@ -86,6 +86,8 @@ class Worker:
             if not warm:
                 self._start()
             proc, expired, watchdog = self._proc, threading.Event(), None
+            assert proc is not None
+            limit = 0.0
             if timeout:
                 limit = timeout + (0 if warm else self.start_grace)
 
@@ -123,7 +125,8 @@ class Worker:
         if proc is None or proc.poll() is not None:
             return
         try:
-            proc.stdin.close()
+            if proc.stdin is not None:
+                proc.stdin.close()
             proc.wait(5)
         except (OSError, subprocess.TimeoutExpired):
             self._kill(proc)
@@ -133,9 +136,8 @@ class Worker:
         # The same sift_fetch as the service, also when it runs from a source tree (bench scripts).
         src = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         env["PYTHONPATH"] = os.pathsep.join(p for p in (src, env.get("PYTHONPATH")) if p)
-        kw = {"start_new_session": True} if os.name == "posix" else {}
         self._proc = subprocess.Popen(self.cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                      env=env, **kw)
+                                      env=env, start_new_session=os.name == "posix")
 
     def _kill(self, proc=None):
         proc = proc if proc is not None else self._proc

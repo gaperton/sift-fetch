@@ -26,6 +26,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from typing import Any, cast
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -52,6 +53,7 @@ def _get(path):
             if attempt == 3:
                 raise
             time.sleep(2 * (attempt + 1))
+    raise RuntimeError(f"download failed: {url}")
 
 
 def cmd_prepare(args):
@@ -104,7 +106,7 @@ def cmd_run(args):
     real_mineru = pdf._mineru_extract
     for i, rel in enumerate(files):
         data = open(os.path.join(root, rel), "rb").read()
-        cache = {}
+        cache: dict[str, Any] = {}
         if "inspector" in wanted:
             t = time.monotonic()
             try:
@@ -131,14 +133,14 @@ def cmd_run(args):
             seconds["mineru"] += time.monotonic() - t
             write("mineru", rel, "" if isinstance(cache[mode], Exception) else cache[mode][0])
         if "auto" in wanted:
-            def mineru(data, ocr_mode=None):
+            def mineru(data, ocr_mode=None, pages=None) -> tuple[str, dict[str, Any]]:
                 hit = cache.get(ocr_mode or pdf.PDF_MINERU_OCR_MODE)
                 if hit is None:
-                    return real_mineru(data, ocr_mode=ocr_mode)
+                    return real_mineru(data, ocr_mode=ocr_mode, pages=pages)
                 if isinstance(hit, Exception):
                     raise hit
                 return hit
-            pdf._mineru_extract = mineru
+            pdf._mineru_extract = cast(Any, mineru)
             pdf.PDF_ENGINE = "auto"
             t = time.monotonic()
             try:

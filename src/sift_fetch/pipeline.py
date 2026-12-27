@@ -5,7 +5,7 @@ heuristics, per-host memory, then Chromium when needed. The HTTP package only pr
 """
 import asyncio
 import time
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from . import content
 from .config import (FAST_PATH, MAX_CHARS, MIN_CHARS, URL_TIMEOUT, FetchError, log)
@@ -23,7 +23,7 @@ class FetchResult(NamedTuple):
     fetcher: str  # "http", "http-memory", "http-fallback", or "browser"
 
 
-async def _extract_page(url, page):
+async def _extract_page(url, page) -> tuple[str, str, str, dict[str, Any]]:
     """Extract a rendered Page, preferring the cleaned DOM only when cleanup lost little."""
     if page.download is not None:
         final, ctype, body = page.download
@@ -48,7 +48,7 @@ async def _extract_page(url, page):
     return page.final_url, md, method, meta
 
 
-async def _extract_http(fetched):
+async def _extract_http(fetched) -> tuple[tuple[str, str, str, dict[str, Any]], bool]:
     """Extract a raw HTTP response -> ((final, md, method, meta), is_html)."""
     text = content.decode(fetched.content_type, fetched.body)
     if not content.is_html(fetched.content_type, text):
@@ -107,7 +107,7 @@ async def fetch_page(url):
     return FetchResult(*result, "browser")
 
 
-async def to_document(url):
+async def to_document(url) -> dict[str, Any]:
     """{"page_content", "metadata"} for one URL; failures become empty content + metadata.error."""
     meta = {"source": url}
     t0 = time.monotonic()

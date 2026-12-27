@@ -6,6 +6,7 @@ import hmac
 import sys
 import time
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -18,7 +19,7 @@ from .pdf import stop_mineru
 from .pipeline import to_document
 
 
-_server = None  # the uvicorn.Server, for the idle exit
+_server: Any = None  # the uvicorn.Server, for the idle exit
 _activity = {"last": time.monotonic(), "busy": 0}  # requests other than /health
 
 
@@ -29,7 +30,8 @@ async def idle_exit():
         await asyncio.sleep(min(30.0, IDLE_EXIT))
         if not _activity["busy"] and time.monotonic() - _activity["last"] > IDLE_EXIT:
             log.info("no requests for %.0f s, exiting", IDLE_EXIT)
-            _server.should_exit = True
+            if _server is not None:
+                _server.should_exit = True
             return
 
 

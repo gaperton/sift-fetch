@@ -29,6 +29,7 @@ import sys
 import tempfile
 import time
 import warnings
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -117,7 +118,7 @@ def summary(recs):
         rs = [r for r in recs if r["ds"] == ds]
         if not rs:
             continue
-        d = {"pages": len(rs), "seconds": round(sum(r["s"] for r in rs), 1)}
+        d: dict[str, Any] = {"pages": len(rs), "seconds": round(sum(r["s"] for r in rs), 1)}
         if ds == "snap":
             d["missing"] = sum(r["missing"] for r in rs)
         else:

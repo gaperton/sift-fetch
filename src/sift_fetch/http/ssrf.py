@@ -2,6 +2,7 @@
 import asyncio
 import ipaddress
 import time
+from typing import cast
 
 from ..config import ALLOW_PRIVATE
 
@@ -30,7 +31,7 @@ async def host_problem(host):
         return hit[0]
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(host, None)
-        public = bool(infos) and all(_ip_public(ipaddress.ip_address(i[4][0].split("%")[0])) for i in infos)
+        public = bool(infos) and all(_ip_public(ipaddress.ip_address(cast(str, i[4][0]).split("%")[0])) for i in infos)
         problem = None if public else "blocked: private address"
     except OSError:
         problem = "dns: cannot resolve host"

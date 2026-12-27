@@ -15,6 +15,7 @@ import re
 from collections import Counter
 
 import lxml.html
+from lxml import etree
 
 WORD = re.compile(r"\w+", re.U)
 MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
@@ -88,7 +89,7 @@ def html_tables(fragment):
         return []
     try:
         doc = lxml.html.fromstring(f"<div>{fragment}</div>")
-    except (ValueError, lxml.etree.ParserError):
+    except (ValueError, etree.ParserError):
         return []
     out = []
     for t in doc.iter("table"):
