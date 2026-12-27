@@ -31,7 +31,7 @@ sift-fetch turns web pages and PDFs into main-content Markdown for LLMs. One cod
 | `src/sift_fetch/pdf/` | Markdown extraction from PDFs: `runtime.py` (`PdfRuntime`, owns the MinerU `Worker`), `extract.py` (pdf-inspector, its text layer as a check, MinerU helpers with `PDF_ENGINE=auto` routing, 50-page cap), `mineru_worker.py` (long-lived worker process, warm models, idle exit, watchdog that kills a hung parse) |
 | `src/sift_fetch/server.py`, `config.py` | FastAPI app, settings (environment variables) |
 | `hermes_plugin/` | the web_extract provider, the managed server (setup, start, idle stop), `hermes sift-fetch` CLI |
-| `src/sift_fetch/html/tests/`, `src/sift_fetch/pdf/tests/` | unit tests, no models or network, a few seconds |
+| `tests/` | unit tests, no models or network, a few seconds |
 | `bench/` | full-pipeline benchmark on 1,098 pages with references (`eval.py`); PDFs on olmOCR-bench (`pdf_eval.py`) |
 
 ## Commands
@@ -62,7 +62,7 @@ Keep the `--extra`/`--group` flags the same between `uv` commands, or `uv` re-sy
 Every heuristic here was tuned on a page someone looked at, and several looked right on that page
 and were wrong on the next thousand. The rule:
 
-1. Reduce the problem to a minimal HTML case and add a failing unit test to `src/sift_fetch/html/tests/`.
+1. Reduce the problem to a minimal HTML case and add a failing unit test to `tests/sift_fetch/html/`.
 2. Fix it.
 3. `bench/eval.py against HEAD`. Read the pages that got worse, not only the averages.
 4. Decide with the reference conventions in mind (below), then `bench/eval.py run` +
@@ -95,7 +95,7 @@ Check these before re-trying an idea; the numbers are on the 1,098 benchmark pag
   `H2M_OPTIONS`.
 - **Rendering data tables ourselves** instead of html-to-markdown was tried and reverted: tables
   cellF1 0.727 against 0.742, and ~60 more lines. The table workarounds in `flatten_data_table`
-  and `separate_tables` are covered by `src/sift_fetch/html/tests/test_tables.py`.
+  and `separate_tables` are covered by `tests/sift_fetch/html/tables.py`.
 - **restore.py restores data tables only.** Restoring cells of layout tables brought back menus and
   ads (money.cnn.com, china.org.cn); restoring list items brought back comment threads and
   mega-menus and cost precision on both references.

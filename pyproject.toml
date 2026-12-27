@@ -46,8 +46,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/sift_fetch"]
-# Unit tests live next to the code; keep them out of the distributed wheel.
-exclude = ["src/sift_fetch/**/tests/**"]
 
 [tool.uv]
 # pulpie 0.0.2 pins transformers<5 (htmlsift base needs 5.x; sift_fetch.html.models restores the one RoPE
@@ -55,7 +53,9 @@ exclude = ["src/sift_fetch/**/tests/**"]
 override-dependencies = ["transformers>=5,<6", "selectolax>=0.4,<1"]
 
 [tool.pytest.ini_options]
-testpaths = ["src/sift_fetch/html/tests", "src/sift_fetch/pdf/tests"]
+testpaths = ["tests"]
+pythonpath = ["."]
+python_files = ["*.py"]
 
 [tool.ty.environment]
 extra-paths = ["bench", "bench/data"]

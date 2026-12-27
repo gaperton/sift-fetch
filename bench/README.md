@@ -4,7 +4,7 @@ Two layers, both run from the repository root:
 
 | | What | Time | Needs |
 |---|---|---|---|
-| `src/sift_fetch/html/tests/`, `src/sift_fetch/pdf/tests/` | unit tests of the HTML → Markdown heuristics and PDF path, one case per bug found on a real page | < 1 s | no models |
+| `tests/` | unit tests of the plugin/config, HTML → Markdown heuristics and PDF path, one case per bug found on a real page | < 1 s | no models |
 | `bench/` | the full `extract()` on 1,098 real pages, scored against three reference datasets | ~2 min | models, datasets |
 
 ```sh
