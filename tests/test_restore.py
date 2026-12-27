@@ -1,17 +1,17 @@
 """restore.py: cells and rows the model pruned out of a data table it kept."""
 import lxml.html
 
-from sift_fetch.html import restore
+from sift_fetch.html import ATTR, restore_tables, snapshot
 
 
 def pruned(html, drop):
     """snapshot -> drop the elements matching each xpath (as pruning would) -> restore. Returns the tree."""
     root = lxml.html.fromstring(html)
-    original = restore.snapshot(root)
+    original = snapshot(root)
     for xp in drop:
         for el in root.xpath(xp):
             el.drop_tree()
-    restore.restore(root, original)
+    restore_tables(root, original)
     return root
 
 
@@ -38,7 +38,7 @@ def test_cells_and_rows_come_back():
 
 def test_ids_are_removed():
     root = pruned(HN, ["//td[@class='votelinks']"])
-    assert not root.xpath(f"//*[@{restore.ATTR}]")
+    assert not root.xpath(f"//*[@{ATTR}]")
 
 
 def test_rows_need_enough_of_the_table_kept():

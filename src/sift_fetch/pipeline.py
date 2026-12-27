@@ -10,7 +10,7 @@ from typing import NamedTuple
 from . import content
 from .config import (FAST_PATH, MAX_CHARS, MIN_CHARS, URL_TIMEOUT, FetchError, log)
 from .heuristics import needs_browser, prose_len
-from .html import extract as html_extract
+from .html import extract as extract_html, html_text
 from .http import fetch
 from .memory import browser_outcome, memory
 
@@ -31,18 +31,18 @@ async def _extract_page(url, page):
         return (final, *result)
     if page.cleaned_html is not None:
         md, method, meta = await asyncio.to_thread(
-            html_extract.extract, page.cleaned_html, page.final_url, page.cleaned_text)
+            extract_html, page.cleaned_html, page.final_url, page.cleaned_text)
         removed = len(page.text) - len(page.cleaned_text)
         if removed > 0.5 * len(md):
             o_md, o_method, o_meta = await asyncio.to_thread(
-                html_extract.extract, page.html, page.final_url, page.text)
+                extract_html, page.html, page.final_url, page.text)
             if len(md) < 0.5 * len(o_md):
                 log.info("%s: overlay cleanup dropped content (%d -> %d), using original",
                          url, len(o_md), len(md))
                 md, method, meta = o_md, o_method, o_meta
     else:
         md, method, meta = await asyncio.to_thread(
-            html_extract.extract, page.html, page.final_url, page.text)
+            extract_html, page.html, page.final_url, page.text)
     if page.status >= 400 and len(md) < MIN_CHARS:
         raise FetchError(f"HTTP {page.status}")
     return page.final_url, md, method, meta
@@ -54,8 +54,8 @@ async def _extract_http(fetched):
     if not content.is_html(fetched.content_type, text):
         result = await asyncio.to_thread(content.from_raw, fetched.final_url, fetched.content_type, fetched.body)
         return (fetched.final_url, *result), False, "", ""
-    full = html_extract.html_text(text)
-    md, method, meta = await asyncio.to_thread(html_extract.extract, text, fetched.final_url, full)
+    full = html_text(text)
+    md, method, meta = await asyncio.to_thread(extract_html, text, fetched.final_url, full)
     return (fetched.final_url, md, method, meta), True, text, full
 
 

@@ -11,7 +11,7 @@ from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from .config import ALLOW_PRIVATE, API_KEY, CONCURRENCY, HOST, IDLE_EXIT, MAX_URLS, PORT, log
-from .html import models
+from .html import load_models, models_info
 from .http import close, initialize
 from .memory import memory
 from .pdf.extract import stop_mineru
@@ -35,7 +35,7 @@ async def idle_exit():
 
 @asynccontextmanager
 async def lifespan(_app):
-    await asyncio.to_thread(models.load)
+    await asyncio.to_thread(load_models)
     await initialize()
     idle_task = None
     if IDLE_EXIT > 0 and _server is not None:
@@ -83,7 +83,7 @@ def clean_urls(urls):
 @app.get("/health")
 async def health():
     ok = await initialize()
-    return JSONResponse({"status": "ok" if ok else "degraded", **models.info()}, status_code=200 if ok else 503)
+    return JSONResponse({"status": "ok" if ok else "degraded", **models_info()}, status_code=200 if ok else 503)
 
 
 @app.post("/")
@@ -120,9 +120,9 @@ def prefetch():
     """Download what a first start needs, so it does not happen inside a request: the model weights
     (Hugging Face cache) and Playwright's Chromium. Then launch the browser once, which fails on a
     Linux host without Chromium's system libraries."""
-    models.load()
+    load_models()
     asyncio.run(initialize(prefetch=True))
-    log.info("prefetch done: models %s, browser ok", models.info())
+    log.info("prefetch done: models %s, browser ok", models_info())
 
 
 def main():

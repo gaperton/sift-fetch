@@ -1,7 +1,7 @@
 """Visible text, URLs, in-page TOCs, and when the main model "found nothing" (extract.py)."""
 import pytest
 
-from sift_fetch.html.extract import clean_url, drop_tocs, found_nothing, html_text, html_to_md, in_page
+from sift_fetch.html import clean_url, drop_tocs, found_nothing, html_text, html_to_md, in_page
 
 BASE = "https://example.com/docs/page"
 

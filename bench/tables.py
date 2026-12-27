@@ -63,26 +63,26 @@ def main():
     warnings.filterwarnings("ignore")
     import logging
     logging.disable(logging.WARNING)
-    from sift_fetch.html import extract as ex
-    from sift_fetch.html import models
+    from sift_fetch.html import (found_nothing, html_text as page_html_text, html_to_md, htmlsift,
+                                 load_models, page_base, pulpie, tidy_main_html)
 
     gt = ground_truth("wmb")
-    models.load()
+    load_models()
     results = []
     for pid, url, html in pages("wmb"):
         refs = metrics.reference_tables(gt[pid]["markdown"])
         if not refs:
             continue
-        base = ex.page_base(html, url)
-        res = models.htmlsift.run(html)
+        base = page_base(html, url)
+        res = htmlsift.run(html)
         sel = res["html"]
-        md = ex.html_to_md(sel, base) if sel.strip() else ""
-        if models.pulpie.ex is not None and ex.found_nothing(res, md, ex.html_text(html)):
-            sel2 = models.pulpie.run(html)["html"]
-            md2 = ex.html_to_md(sel2, base) if sel2.strip() else ""
+        md = html_to_md(sel, base) if sel.strip() else ""
+        if pulpie.ex is not None and found_nothing(res, md, page_html_text(html)):
+            sel2 = pulpie.run(html)["html"]
+            md2 = html_to_md(sel2, base) if sel2.strip() else ""
             if len(md2) > len(md):
                 sel, md = sel2, md2
-        tidy = ex.tidy_main_html(sel, base) if sel.strip() else ""
+        tidy = tidy_main_html(sel, base) if sel.strip() else ""
         stage_out = {"S0_raw": (html_text(html), metrics.html_tables(html)),
                      "S1_model": (html_text(sel), metrics.html_tables(sel)),
                      "S2_tidy": (html_text(tidy), metrics.html_tables(tidy)),
