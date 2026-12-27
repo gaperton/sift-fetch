@@ -17,9 +17,11 @@ sift-fetch turns web pages and PDFs into main-content Markdown for LLMs. One cod
 
 | Path | What |
 |---|---|
-| `src/sift_fetch/pipeline.py` | per URL: SSRF check, plain HTTP first, browser when needed, domain memory |
-| `src/sift_fetch/content.py` | raw body dispatch by content type (HTML, PDF, text/JSON/XML) |
-| `src/sift_fetch/http/` | HTTP mechanics: `fetch.py` (httpx), `browser.py` (Playwright Chromium), `content.py` (decode/sniff), `heuristics.py`, `antibot.py`, `memory.py`, `ssrf.py` |
+| `src/sift_fetch/pipeline.py` | per URL: raw HTTP fetch, extraction, Markdown heuristics, memory, forced browser escalation, Open WebUI document mapping |
+| `src/sift_fetch/content.py` | raw body dispatch by content type (HTML, PDF, text/JSON/XML), response charset decoding and HTML sniffing |
+| `src/sift_fetch/heuristics.py` | Markdown-dependent browser-escalation checks after extraction (`prose_len`, too little text, script junk) |
+| `src/sift_fetch/memory.py` | per-host memory of whether the browser helped, persisted to JSON |
+| `src/sift_fetch/http/` | HTTP fetching and raw-HTML browser escalation: `service.py` (`fetch`), `browser.py` (Playwright Chromium and lifecycle), `fetch.py` (httpx), `heuristics.py` (raw HTML checks), `antibot.py`, `ssrf.py` |
 | `src/sift_fetch/html/models.py` | htmlsift and Pulpie: loading, device choice (CUDA / MPS / CPU), Pulpie's loader and pinned revisions |
 | `src/sift_fetch/html/extract.py` | model routing (`found_nothing`, `FALLBACK_*`), `tidy_main_html`, Markdown conversion, page metadata |
 | `src/sift_fetch/html/restore.py` | cells/rows htmlsift pruned out of a data table it kept come back |

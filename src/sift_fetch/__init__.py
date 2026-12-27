@@ -5,15 +5,14 @@ and gets a JSON list of {"page_content": str, "metadata": {...}}, one item per U
 plugin (hermes_plugin/ at the repository root) runs this server itself and calls the same endpoint.
 
 Per URL (pipeline.py):
-  1. Fast path (pipeline.py + http/fetch.py): plain HTTP GET + extraction (http/content.py
-     decodes/sniffs; content.py dispatches raw bodies). Good enough for most static pages, JSON
+  1. Fast path (http.fetch + content.py): plain HTTP GET + extraction (content.py decodes and
+     sniffs the body and dispatches it). `http.fetch` runs raw-HTML anti-bot/JS-shell/consent
+     checks itself and escalates to Chromium when needed. Good enough for most static pages, JSON
      and plain text (~0.1-1 s). PDFs (pdf/extract.py): pdf-inspector first, then MinerU for
      formulas, damaged tables and scans when it is installed.
-  2. http/heuristics.py decides whether that result is usable. If not (non-2xx, anti-bot page,
-     JS app shell, consent wall, script junk...), the page is rendered in Chromium
-     (http/browser.py, which encapsulates Playwright): waits for hydration, sits out anti-bot
-     interstitials, strips overlays. http/memory.py remembers per host whether the browser was
-     worth it.
+  2. Markdown heuristics (heuristics.py) check the extracted result and pipeline escalates with
+     `http.fetch(url, force_browser=True)` if it is too short or contains script junk. memory.py
+     remembers per host whether the browser was worth it.
   3. Main content (html/models.py, html/extract.py): htmlsift selects it; Pulpie gets a try when
      htmlsift is unsure or keeps a tiny share of a big page, and replaces it only when its result is
      twice as long (html.extract.FALLBACK_*). html/restore.py puts back the cells and rows htmlsift

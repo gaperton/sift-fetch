@@ -47,9 +47,12 @@ async def aclose():
 async def fetch_raw(url, timeout=NAV_TIMEOUT, ua=None):
     """GET url -> (final_url, content_type, body). Raises FetchError for every failure.
     `timeout` caps the whole fetch, including redirects and a slowly trickling body."""
+    if ua is None:
+        from .browser import bm
+        ua = bm.ua or DEFAULT_UA
     try:
         async with asyncio.timeout(timeout):
-            return await _fetch(url, timeout, ua or DEFAULT_UA)
+            return await _fetch(url, timeout, ua)
     except TimeoutError:
         raise FetchError(f"timeout after {timeout:g}s") from None
     except httpx.HTTPError as e:  # connect/TLS/protocol errors

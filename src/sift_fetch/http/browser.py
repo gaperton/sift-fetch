@@ -1,8 +1,8 @@
 """Playwright browser fetching: render the page in Chromium and return its DOM snapshot or raw download.
 
 Everything Playwright-specific is encapsulated here: browser/driver lifecycle, navigation, waiting,
-challenge handling, overlay cleanup, and lifecycle helpers used by the server. Extraction and
-fetch-method selection live outside (html/ and pipeline.py).
+challenge handling, overlay cleanup, and lifecycle helpers used by the server. The fetch cascade,
+Markdown extraction, and Markdown-dependent checks live outside (service.py, pipeline.py, html/).
 """
 import asyncio
 import subprocess
@@ -17,8 +17,8 @@ from playwright.async_api import async_playwright
 
 from ..config import (CHALLENGE_WAIT, CLEANUP, CONCURRENCY, FIRST_SETTLE, IDLE_WAIT, LOCALE, NAV_TIMEOUT,
                       RICH_CHARS, SETTLE_MAX, FetchError, log)
-from .heuristics import hard_block_marker, is_challenge_text
-from .fetch import fetch_raw
+from .antibot import hard_block_marker, is_challenge_text
+from .fetch import aclose, fetch_raw
 from .ssrf import host_allowed, host_problem
 
 BLOCKED_TYPES = {"image", "media", "font"}
@@ -165,20 +165,32 @@ class Page(NamedTuple):
     download: tuple[str, str, bytes] | None = None
 
 
-# ---------------------------------------------------------------- lifecycle helpers
-async def start():
-    """Start the Playwright driver and launch the Chromium browser."""
-    await bm.start()
+# ---------------------------------------------------------------- lifecycle
+_watchdog_task = None
 
 
-async def stop():
-    """Close the browser and stop the Playwright driver."""
+async def initialize(prefetch=False):
+    """Start the browser and watchdog (or download and verify Chromium when prefetch=True)."""
+    global _watchdog_task
+    if prefetch:
+        await _prefetch()
+        return True
+    if bm.pw is None:
+        await bm.start()
+    if _watchdog_task is None or _watchdog_task.done():
+        _watchdog_task = asyncio.create_task(_watchdog())
+    return await check()
+
+
+async def close():
+    """Stop the browser and its watchdog, then close the shared HTTP client."""
+    global _watchdog_task
+    if _watchdog_task is not None:
+        _watchdog_task.cancel()
+        await asyncio.gather(_watchdog_task, return_exceptions=True)
+        _watchdog_task = None
     await bm.stop()
-
-
-def user_agent():
-    """Return the User-Agent string of the launched browser."""
-    return bm.ua
+    await aclose()
 
 
 async def check():
@@ -191,14 +203,14 @@ async def check():
     return bm.healthy()
 
 
-async def watchdog():
+async def _watchdog():
     """Relaunch the browser when it (or the Playwright driver) has died, before a request finds out."""
     while True:
         await asyncio.sleep(WATCHDOG_EVERY)
         await check()
 
 
-async def prefetch():
+async def _prefetch():
     """Download Chromium and launch it once, failing before a request if system libraries are missing."""
     await asyncio.to_thread(subprocess.run,
                             [sys.executable, "-m", "playwright", "install", "--no-shell", "chromium"],
@@ -311,7 +323,7 @@ def _browser_gone(e):
     return any(m in str(e).lower() for m in DEAD_ERRORS)
 
 
-async def render(url):
+async def fetch_browser(url):
     """Browser path with the concurrency limit. Returns a Page (DOM snapshot or raw download).
     If the browser or its driver turns out to be dead, restart it and retry once."""
     async with sem:

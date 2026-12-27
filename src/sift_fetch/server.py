@@ -12,7 +12,8 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from .config import ALLOW_PRIVATE, API_KEY, CONCURRENCY, HOST, IDLE_EXIT, MAX_URLS, PORT, log
 from .html import models
-from .http import aclose, check, memory, prefetch as browser_prefetch, start, stop, watchdog
+from .http import close, initialize
+from .memory import memory
 from .pdf.extract import stop_mineru
 from .pipeline import to_document
 
@@ -35,21 +36,22 @@ async def idle_exit():
 @asynccontextmanager
 async def lifespan(_app):
     await asyncio.to_thread(models.load)
-    await start()
-    tasks = [asyncio.create_task(watchdog())]
+    await initialize()
+    idle_task = None
     if IDLE_EXIT > 0 and _server is not None:
         _activity["last"] = time.monotonic()
-        tasks.append(asyncio.create_task(idle_exit()))
+        idle_task = asyncio.create_task(idle_exit())
     log.info("ready on %s:%d (concurrency %d, inbound auth %s, private targets %s%s)", HOST, PORT, CONCURRENCY,
              "on" if API_KEY else "OFF", "allowed" if ALLOW_PRIVATE else "blocked",
-             f", exits after {IDLE_EXIT:.0f} s idle" if len(tasks) > 1 else "")
-    yield
-    for task in tasks:
-        task.cancel()
-    memory.save()
-    await aclose()
-    await stop()
-    stop_mineru()
+             f", exits after {IDLE_EXIT:.0f} s idle" if idle_task else "")
+    try:
+        yield
+    finally:
+        if idle_task is not None:
+            idle_task.cancel()
+        memory.save()
+        await close()
+        stop_mineru()
 
 
 app = FastAPI(title="sift-fetch", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -80,7 +82,7 @@ def clean_urls(urls):
 
 @app.get("/health")
 async def health():
-    ok = await check()
+    ok = await initialize()
     return JSONResponse({"status": "ok" if ok else "degraded", **models.info()}, status_code=200 if ok else 503)
 
 
@@ -119,7 +121,7 @@ def prefetch():
     (Hugging Face cache) and Playwright's Chromium. Then launch the browser once, which fails on a
     Linux host without Chromium's system libraries."""
     models.load()
-    asyncio.run(browser_prefetch())
+    asyncio.run(initialize(prefetch=True))
     log.info("prefetch done: models %s, browser ok", models.info())
 
 
