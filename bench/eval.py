@@ -60,10 +60,10 @@ def run(out_path, datasets, limit, src=None):
     import sift_fetch
     import logging
     logging.disable(logging.WARNING)
-    from sift_fetch.html import extract, html_text, load_models
+    from sift_fetch.html import extract, html_text, initialize
 
     print(f"  sift_fetch from {os.path.relpath(os.path.dirname(sift_fetch.__file__), ROOT)}", flush=True)
-    load_models()
+    initialize()
     t0 = time.monotonic()
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w") as out:

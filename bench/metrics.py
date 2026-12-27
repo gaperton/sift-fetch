@@ -1,4 +1,4 @@
-"""Scoring shared by bench/eval.py and bench/tables.py. Standard library + lxml (already a dependency).
+"""Scoring shared by bench/eval.py and sift_fetch.html.tables_bench. Standard library + lxml (already a dependency).
 
 Text: Markdown is reduced to plain lowercase text (links to their text, emphasis/heading/table marks
 removed) and compared as bags of words: precision, recall, F1 against a reference.

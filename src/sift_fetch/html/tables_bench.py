@@ -3,12 +3,12 @@ scored at each stage of the pipeline (bench/metrics.py table_score), and each ta
 to the first stage that breaks it.
 
     S0 raw    the page HTML (upper bound: is the table in the page at all, as a <table>?)
-    S1 model  the main-content HTML the model selects, as extract() chooses it (htmlsift, Pulpie when
-              htmlsift finds nothing), after restore.py put back pruned cells/rows
+    S1 model  the main-content HTML the model selects, as extract() chooses it, after restore.py put
+              back pruned cells/rows
     S2 tidy   after extract.tidy_main_html (layout tables unwrapped, data tables flattened, ...)
     S3 md     the Markdown (html-to-markdown and post-processing)
 
-    python bench/tables.py [--worst N] [--json OUT]     (uv run --extra gpu python bench/tables.py)
+    python -m sift_fetch.html.tables_bench [--worst N] [--json OUT]
 
 bench/eval.py scores the final output's tables too (wmb.tables_*); this is the diagnostic view.
 """
@@ -19,9 +19,13 @@ import sys
 import warnings
 from collections import Counter
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "data"))
+from . import initialize
+from .extract import html_to_md, page_base, select_main_html, tidy_main_html
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+BENCH = os.path.join(ROOT, "bench")
+sys.path.insert(0, BENCH)
+sys.path.insert(0, os.path.join(BENCH, "data"))
 import metrics  # noqa: E402
 from loaders import ground_truth, pages  # noqa: E402
 
@@ -63,25 +67,17 @@ def main():
     warnings.filterwarnings("ignore")
     import logging
     logging.disable(logging.WARNING)
-    from sift_fetch.html import (found_nothing, html_text as page_html_text, html_to_md, htmlsift,
-                                 load_models, page_base, pulpie, tidy_main_html)
 
     gt = ground_truth("wmb")
-    load_models()
+    initialize()
     results = []
     for pid, url, html in pages("wmb"):
         refs = metrics.reference_tables(gt[pid]["markdown"])
         if not refs:
             continue
         base = page_base(html, url)
-        res = htmlsift.run(html)
-        sel = res["html"]
+        sel = select_main_html(html, url)
         md = html_to_md(sel, base) if sel.strip() else ""
-        if pulpie.ex is not None and found_nothing(res, md, page_html_text(html)):
-            sel2 = pulpie.run(html)["html"]
-            md2 = html_to_md(sel2, base) if sel2.strip() else ""
-            if len(md2) > len(md):
-                sel, md = sel2, md2
         tidy = tidy_main_html(sel, base) if sel.strip() else ""
         stage_out = {"S0_raw": (html_text(html), metrics.html_tables(html)),
                      "S1_model": (html_text(sel), metrics.html_tables(sel)),

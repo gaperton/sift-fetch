@@ -3,7 +3,8 @@ the layout/data split (tables.py). Each case is one we hit on a real page."""
 import lxml.html
 import pytest
 
-from sift_fetch.html import html_to_md, is_layout_table, separate_tables
+from sift_fetch.html.extract import html_to_md, separate_tables
+from sift_fetch.html.tables import is_layout_table
 
 BASE = "https://example.com/page"
 

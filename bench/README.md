@@ -38,8 +38,9 @@ uv run --extra gpu python bench/eval.py check      # exit 1 if a metric dropped 
 `check` fails when a metric is worse than the baseline by more than its tolerance (in `bench/eval.py`,
 `CHECKED`; 0.002–0.005 for the means, 0 for `snap.missing`).
 
-`bench/tables.py` is the diagnostic view of tables: every reference table scored after each stage
-(page HTML, model selection, `tidy_main_html`, Markdown) and the stage that loses it.
+`sift_fetch.html.tables_bench` (`python -m sift_fetch.html.tables_bench`) is the diagnostic view of
+tables: every reference table scored after each stage (page HTML, model selection, `tidy_main_html`,
+Markdown) and the stage that loses it.
 
 ## PDF (`bench/pdf_eval.py`)
 

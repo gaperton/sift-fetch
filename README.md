@@ -166,7 +166,7 @@ the file.
 |---|---|
 | `POST /crawl` (also `/`, `/load`) | `{"urls": [...]}` → `[{"page_content": "markdown", "metadata": {...}}, ...]`, one per URL, in order. Failures: empty `page_content` and `metadata.error`. |
 | `GET /fetch?url=...` | Markdown of one page as `text/plain` (debugging). |
-| `GET /health` | `{"status": "ok", "htmlsift": "base", "pulpie": true}`; 503 when the browser is down. |
+| `GET /health` | `{"status": "ok"}`; 503 with `{"status": "degraded"}` when the browser is down. |
 
 `metadata`: `source`, `final_url` (after redirects), `title`, `author`, `date`, `description`,
 `language`, `sitename`, `extractor` (`htmlsift` / `pulpie` / `innertext` / `pdf-inspector` /

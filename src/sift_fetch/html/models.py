@@ -192,3 +192,10 @@ def load():
 
 def info():
     return {"htmlsift": htmlsift.mode, "pulpie": pulpie.ex is not None}
+
+
+def close():
+    """Release loaded model instances."""
+    htmlsift.ex = None
+    htmlsift.mode = None
+    pulpie.ex = None

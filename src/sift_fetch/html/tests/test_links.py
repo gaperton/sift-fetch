@@ -2,7 +2,7 @@
 dropped (restore_card_links). Each case is one we hit on a real page."""
 import pytest
 
-from sift_fetch.html import html_to_md, restore_card_links
+from sift_fetch.html.extract import html_to_md, restore_card_links
 
 BASE = "https://example.com/"
 

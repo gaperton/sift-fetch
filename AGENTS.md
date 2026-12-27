@@ -43,7 +43,7 @@ python bench/pdf_eval.py prepare                       # once: olmOCR-bench PDFs
 python bench/pdf_eval.py setup-scorer                  # once: official scorer + Chromium in bench/.olmocr-venv
 uv run --extra gpu python bench/eval.py against HEAD   # your tree vs the last commit, every page
 uv run --extra gpu python bench/eval.py check          # exit 1 below bench/baseline.json
-uv run --extra gpu python bench/tables.py              # where tables get lost, by stage
+uv run --extra gpu python -m sift_fetch.html.tables_bench # where tables get lost, by stage
 uv run --extra gpu --extra pdf python bench/pdf_eval.py run [--candidates auto,inspector,mineru]
 python bench/pdf_eval.py score                         # or `check` against bench/pdf_baseline.json
 hermes plugins validate .                              # what the Hermes catalog CI runs

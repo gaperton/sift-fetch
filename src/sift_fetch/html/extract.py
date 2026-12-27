@@ -528,6 +528,20 @@ def found_nothing(res, md, full):
     return len(full) > 5000 and len(md) < 0.05 * len(full)
 
 
+def select_main_html(html, url="", fallback_text=None):
+    """Return the main-content HTML selected by the extraction pipeline."""
+    if not (html or "").strip():
+        return ""
+    full = (fallback_text if fallback_text is not None else html_text(html)).strip()
+    md, res = run_model(models.htmlsift, html, url)
+    selected = res["html"] if res else ""
+    if models.pulpie.ex is not None and found_nothing(res, md, full):
+        md2, res2 = run_model(models.pulpie, html, url)
+        if md2 is not None and len(md2) > FALLBACK_MIN_GAIN * len(md or ""):
+            selected = res2["html"] if res2 else ""
+    return selected
+
+
 def run_model(model, html, url):
     """(markdown or None, raw response) from one model; None when the model failed."""
     try:
