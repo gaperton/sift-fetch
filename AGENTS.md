@@ -20,6 +20,7 @@ sift-fetch turns web pages and PDFs into main-content Markdown for LLMs. One cod
 | `src/sift_fetch/runtime.py` | `Runtime`: owns `HtmlRuntime`, `HttpRuntime`, `PdfRuntime`, and `DomainMemory`; `async with` lifecycle used by the server |
 | `src/sift_fetch/pipeline.py` | per URL: raw HTTP fetch, extraction, Markdown heuristics, memory, forced browser escalation, Open WebUI document mapping |
 | `src/sift_fetch/content.py` | raw body dispatch by content type (HTML, PDF, text/JSON/XML), response charset decoding and HTML sniffing |
+| `src/sift_fetch/extractor.py` | stateful `Extractor[T]` protocol (`load`/`extract`/`close`) and `Extraction` result tuple shared by `HtmlRuntime` and `PdfRuntime` |
 | `src/sift_fetch/heuristics.py` | Markdown-dependent browser-escalation checks after extraction (`prose_len`, too little text, script junk) |
 | `src/sift_fetch/memory.py` | per-host memory of whether the browser helped, persisted to JSON |
 | `src/sift_fetch/http/` | HTTP fetching and raw-HTML browser escalation: `runtime.py` (`HttpRuntime`), `service.py` (`Fetched`), `browser.py` (Playwright Chromium and `BrowserManager`), `fetch.py` (`HttpClient`), `heuristics.py` (raw HTML checks), `antibot.py`, `ssrf.py` |

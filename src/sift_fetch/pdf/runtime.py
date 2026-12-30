@@ -2,15 +2,21 @@
 from typing import Any, Literal, cast
 
 from ..config import PDF_MINERU_IDLE, log
+from ..extractor import Extractor
 from . import extract as pdf_extract
 from .extract import WATCHDOG_START
 from .mineru_worker import Worker
 
 
-class PdfRuntime:
+class PdfRuntime(Extractor[bytes]):
     def __init__(self, worker: object | None = None) -> None:
         self.worker: Worker = cast(Worker, worker) if worker is not None else Worker(
             idle=PDF_MINERU_IDLE, start_grace=WATCHDOG_START)
+
+    def load(self) -> None:
+        """Nothing to preload: the MinerU worker starts on the first PDF that needs it and stops
+        after idle time, because its models take GBs the HTML path does not need."""
+        pass
 
     def close(self) -> None:
         """Stop the MinerU worker (service shutdown); the next PDF that needs it starts a new one."""

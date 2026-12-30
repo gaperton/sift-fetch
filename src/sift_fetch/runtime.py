@@ -23,12 +23,13 @@ class Runtime:
         stack = AsyncExitStack()
         # Registered before startup so a failed start unwinds what already came up; all four are
         # safe on an unstarted component.
-        stack.callback(self.pdf.close)
-        stack.callback(self.html.close)
+        for extractor in (self.pdf, self.html):
+            stack.callback(extractor.close)
         stack.push_async_callback(self.http.close)
         stack.callback(self.memory.save)
         try:
-            await asyncio.to_thread(self.html.load)
+            for extractor in (self.html, self.pdf):
+                await asyncio.to_thread(extractor.load)
             await self.http.start()
         except BaseException:
             await stack.aclose()
@@ -43,5 +44,6 @@ class Runtime:
 
     async def prefetch(self) -> None:
         """Download what a first start needs: the model weights and Playwright's Chromium."""
-        await asyncio.to_thread(self.html.load)
+        for extractor in (self.html, self.pdf):
+            await asyncio.to_thread(extractor.load)
         await self.http.prefetch()

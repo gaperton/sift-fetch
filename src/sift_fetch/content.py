@@ -1,7 +1,8 @@
 """Content-type dispatch from fetched bodies to the HTML and PDF extractors."""
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .config import FetchError
+from .extractor import Extraction
 
 if TYPE_CHECKING:
     from .runtime import Runtime
@@ -23,7 +24,7 @@ def is_html(ctype, text) -> bool:
     return "html" in ctype or (("xml" in ctype or not ctype) and "<html" in text[:2000].lower())
 
 
-def from_raw(url, ctype, body, runtime: "Runtime") -> tuple[str, str, dict[str, Any]]:
+def from_raw(url, ctype, body, runtime: "Runtime") -> Extraction:
     """Raw HTTP body -> (markdown, method, meta) by content type."""
     if "pdf" in ctype or b"%PDF-" in body[:1024]:
         return runtime.pdf.extract(body, url)

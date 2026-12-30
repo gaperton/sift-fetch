@@ -3,11 +3,12 @@ import re
 from typing import Literal
 
 from ..config import FALLBACK, MIN_CHARS, log
+from ..extractor import Extractor
 from .extract import (FALLBACK_MIN_GAIN, found_nothing, html_text, page_meta, run_model)
 from .models import HtmlSift, Pulpie, _has
 
 
-class HtmlRuntime:
+class HtmlRuntime(Extractor[str]):
     def __init__(self) -> None:
         self.htmlsift = HtmlSift()
         self.pulpie = Pulpie()

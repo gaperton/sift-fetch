@@ -59,7 +59,7 @@ python bench/pdf_eval.py score                               # per candidate and
 python bench/pdf_eval.py check                               # auto against bench/pdf_baseline.json
 ```
 
-`auto` is what the service serves (`sift_fetch.pdf.extract.extract_pdf`); `inspector` is the first stage
+`auto` is what the service serves (`PdfRuntime.extract` in `sift_fetch.pdf.runtime`); `inspector` is the first stage
 alone; `mineru` runs MinerU on every page, the ceiling of the second stage. MinerU stays warm in its
 worker process (`sift_fetch/pdf/mineru_worker.py`) and takes ~3 s per single page on an M5 Max (7-8 s
 when it started for every PDF), so a run with it takes ~15 minutes.
