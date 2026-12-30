@@ -16,7 +16,7 @@ class PdfRuntime:
         """Stop the MinerU worker (service shutdown); the next PDF that needs it starts a new one."""
         self.worker.stop()
 
-    def extract_pdf(
+    def extract(
         self,
         data: bytes,
         url: str = "",

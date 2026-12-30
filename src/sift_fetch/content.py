@@ -26,7 +26,7 @@ def is_html(ctype, text) -> bool:
 def from_raw(url, ctype, body, runtime: "Runtime") -> tuple[str, str, dict[str, Any]]:
     """Raw HTTP body -> (markdown, method, meta) by content type."""
     if "pdf" in ctype or b"%PDF-" in body[:1024]:
-        return runtime.pdf.extract_pdf(body, url)
+        return runtime.pdf.extract(body, url)
     text = decode(ctype, body)
     if is_html(ctype, text):
         return runtime.html.extract(text, url)

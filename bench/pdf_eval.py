@@ -149,7 +149,7 @@ def cmd_run(args):
             pdf.PDF_ENGINE = "auto"
             t = time.monotonic()
             try:
-                md, method, meta = runtime.extract_pdf(data, rel)
+                md, method, meta = runtime.extract(data, rel)
             finally:
                 pdf._mineru_extract = saved_mineru
                 pdf.PDF_ENGINE = saved_engine
